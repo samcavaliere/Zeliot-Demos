@@ -46,7 +46,9 @@ function coveringAlert(p, t) {
 
 const kafka = new Kafka({ ...kafkaConfig("parametric-trigger"), logLevel: logLevel.WARN });
 const producer = kafka.producer();
-const consumer = kafka.consumer({ groupId: env("GROUP_ID", "parametric-trigger") });
+// A fresh group on every start re-reads both topics from the start of retention, so the
+// in-memory alert and station state is rebuilt after a restart or a version change.
+const consumer = kafka.consumer({ groupId: env("GROUP_ID", "") || `parametric-trigger-${Date.now()}` });
 const out = [];
 const emit = (topic, key, obj) => out.push({ topic, messages: [{ key, value: JSON.stringify(obj) }] });
 const push = ev => { feed.unshift(ev); if (feed.length > 300) feed.pop(); };
