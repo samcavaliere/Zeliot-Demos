@@ -2,7 +2,7 @@
   python3 monitor/build.py
 Writes:
   monitor/parametric-trigger-monitor.html  standalone page, map data inlined (open it from disk)
-  parametric-trigger/monitor.html.gz       slim page served by the Condense app (map data from CDN)
+  parametric-trigger/monitor.html.gz       the same page, gzipped, served by the Condense app
 """
 import gzip, os, urllib.request
 here = os.path.dirname(os.path.abspath(__file__))
@@ -14,9 +14,8 @@ if not os.path.exists(atlas_path):
     urllib.request.urlretrieve(ATLAS, atlas_path)
 standalone = src.replace("<!--DATA-->", "<script>window.TOPO=" + open(atlas_path).read() + ";</script>\n" + parts)
 open(os.path.join(here, "parametric-trigger-monitor.html"), "w").write(standalone)
-loader = ('<script>(function(){var x=new XMLHttpRequest();x.open("GET","' + ATLAS +
-          '",false);x.send();window.TOPO=JSON.parse(x.responseText)})();</script>\n')
-slim = src.replace("<!--DATA-->", loader + parts)
+# Map data is inlined in the served page too: no blocking download before the map draws.
+slim = standalone
 with open(os.path.join(here, "..", "parametric-trigger", "monitor.html.gz"), "wb") as f:
     f.write(gzip.compress(slim.encode(), 9, mtime=0))
 print("built", len(standalone), len(slim))

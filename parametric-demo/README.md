@@ -34,7 +34,7 @@ Then Publish Application > Update Existing > pick the app > new version, and dep
 
 ## Monitor page
 
-`monitor/param.html` is the source. `monitor/build.py` rebuilds both the standalone page and the slim gzipped page the Condense app serves:
+`monitor/param.html` is the source. `monitor/build.py` rebuilds the standalone page and its gzipped copy that the Condense app serves:
 
 ```
 python3 parametric-demo/monitor/build.py
