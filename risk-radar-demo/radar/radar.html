@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio Risk Radar</title>
+<meta name="claude:search" content="A live catastrophe exposure map for a property insurer. It plots National Weather Service alerts, wildfire incidents, earthquakes and FEMA flood zones against a sample insured portfolio, scores each policy, and animates how a Condense streaming pipeline ingests, enriches, scores and routes each hazard event. Dark weather-chart styling with a county map, KPI tiles, an event feed and a ranked exposure table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an insurer's cat-desk ops screen, calm and exact, built to be shown live on a sales call.
+   IDEA: a weather chart: the country as a field of colour-coded cells, hazards glowing over the book of business.
+   PICTURE: the county map, full width, with alerts, fires, quakes and policies; the Condense pipeline pulsing beneath it.
+   COLOUR and TYPE: navy ground in both themes; heat scale blue, teal, yellow, red; Red Hat Display 800 + Red Hat Text.
+   LAYOUT: title row, map left with KPIs and live feed right, pipeline band, ranked exposure table, method notes. */
+:root{color-scheme:dark;--bg:#0b1433;--bg2:#101c44;--panel:#13214f;--line:#22316a;--ink:#eef2ff;--mute:#9aa6d1;--c1:#3b4fd8;--c2:#4fc1c6;--c3:#f7e463;--c4:#e8452c;--fire:#ff8a3d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,3.4vw,40px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:700;line-height:1.15}
+.wrap{max-width:1400px;margin:0 auto;padding:18px max(2.5vw,14px) 40px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:14px}
+.sub{color:var(--mute);margin:6px 0 0;max-width:70ch}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--c3)}
+.live .dot{background:#3ee07a;box-shadow:0 0 0 0 #3ee07a;animation:ping 1.6s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:600 14px "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--c2)}button:focus-visible{outline:2px solid var(--c3);outline-offset:2px}
+button.on{background:#1d2f6e;border-color:var(--c2)}
+button.primary{background:var(--c4);border-color:var(--c4)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
+.mapbox{position:relative;background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden;min-height:420px}
+#map{display:block;width:100%;height:auto;aspect-ratio:975/610;cursor:grab}
+.layers{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 20px)}
+.layers button{min-height:34px;font-size:13px;padding:0 10px;background:rgba(11,20,51,.85)}
+.legend{position:absolute;left:12px;bottom:10px;right:12px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12.5px;color:var(--mute)}
+.ramp{width:160px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3),var(--c4))}
+.key{display:inline-flex;gap:6px;align-items:center}
+.key i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.side{display:flex;flex-direction:column;gap:10px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.kpi b{display:block;font:800 clamp(22px,2.2vw,30px)/1.05 "Red Hat Display",sans-serif;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi.hot b{color:var(--c3)}
+.feed{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 12px 6px;display:flex;flex-direction:column;min-height:260px}
+.feed h3{font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.feed h3 small{font:500 12px "Red Hat Text";color:var(--mute)}
+#log{list-style:none;margin:8px 0 0;padding:0;overflow:auto;max-height:360px;flex:1}
+#log li{border-top:1px solid var(--line);padding:7px 2px;font-size:13px;animation:in .35s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+#log .t{color:var(--mute);font-variant-numeric:tabular-nums;margin-right:6px}
+.chip{display:inline-block;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:600;margin-right:4px;white-space:nowrap;color:#0b1433}
+.act{color:var(--c3);font-weight:600}
+.band{margin-top:16px;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px}
+.bandhead{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.bandhead p{margin:0;color:var(--mute);font-size:14px;max-width:80ch}
+.pipe{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr) minmax(0,1fr);gap:14px;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:8px;justify-content:center}
+.node{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13.5px;transition:border-color .2s,box-shadow .2s}
+.node small{display:block;color:var(--mute);font-size:12px}
+.node.flash{border-color:var(--c2);box-shadow:0 0 0 3px rgba(79,193,198,.25)}
+.node.sinkflash{border-color:var(--c4);box-shadow:0 0 0 3px rgba(232,69,44,.25)}
+.runtime{border:1px solid var(--c2);border-radius:14px;padding:12px;background:linear-gradient(180deg,#132a5a,#0f1d48);position:relative}
+.runtime>h3{font-size:15px;margin-bottom:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.runtime>h3 small{font:500 12px "Red Hat Text";color:var(--mute)}
+.stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;position:relative}
+.stage{background:rgba(11,20,51,.7);border:1px solid var(--line);border-radius:10px;padding:10px;transition:border-color .15s,background .15s}
+.stage b{display:block;font:700 14px "Red Hat Display"}
+.stage code{font-size:11.5px;color:var(--c2);word-break:break-all}
+.stage .n{display:block;font:800 22px/1.1 "Red Hat Display";margin-top:6px;font-variant-numeric:tabular-nums}
+.stage.flash{border-color:var(--c3);background:#1b2c66}
+.track{height:4px;margin-top:10px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
+.track i{position:absolute;top:0;left:-20%;width:20%;height:100%;background:linear-gradient(90deg,transparent,var(--c3),transparent)}
+.track.go i{animation:run .6s linear}
+@keyframes run{to{left:100%}}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.facts span{font-size:12.5px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 8px;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500;font-size:13px;border-top:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.pick{cursor:pointer}tr.pick:hover td{background:#16245a}
+.bar{height:8px;border-radius:4px;background:var(--line);width:90px;display:inline-block;vertical-align:middle;margin-right:8px;overflow:hidden}
+.bar i{display:block;height:100%}
+.scroll{overflow-x:auto}
+#card{position:absolute;right:12px;top:52px;width:min(320px,calc(100% - 24px));background:rgba(11,20,51,.96);border:1px solid var(--c2);border-radius:14px;padding:14px;display:none;font-size:13.5px}
+#card h3{font-size:17px;margin-bottom:2px}
+#card .x{position:absolute;right:6px;top:6px;min-height:32px;padding:0 10px}
+#card dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:10px 0 0}
+#card dt{color:var(--mute)}#card dd{margin:0}
+.notes{color:var(--mute);font-size:13.5px;margin-top:16px}
+.notes summary{cursor:pointer;color:var(--ink);font-weight:600}
+#tip{position:fixed;pointer-events:none;background:#0b1433;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12.5px;display:none;z-index:9;max-width:260px}
+@media(max-width:1000px){.top{grid-template-columns:1fr}.pipe{grid-template-columns:1fr}.col{flex-direction:row;flex-wrap:wrap}.col .node{flex:1 1 140px}}
+@media(max-width:600px){.stages{grid-template-columns:1fr 1fr}.kpis{grid-template-columns:1fr 1fr}.hide-s{display:none}.legend{position:static;padding:8px 12px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1 id="headline">Live hazards against the book of business</h1>
+    <p class="sub" id="subline">National Weather Service alerts, wildfire incidents, earthquakes and FEMA flood zones, streamed through Condense and scored against every insured location.</p>
+  </div>
+  <div class="ctrl">
+    <span class="badge" id="mode"><span class="dot"></span><span id="modetxt">Loading feeds</span></span>
+    <a id="altview" href="?replay" style="display:none;color:var(--mute);font-size:13px;margin-left:10px"></a>
+    <button class="primary" id="replay">Replay stream</button>
+    <button id="reset">Reset view</button>
+  </div>
+</header>
+
+<div class="top">
+  <div class="mapbox">
+    <svg id="map" viewBox="0 0 975 610" role="img" aria-label="Map of US counties with active hazards and insured properties"></svg>
+    <div class="layers" id="layers"></div>
+    <div class="legend">
+      <span class="key">Risk score <span class="ramp"></span> 0 to 100</span>
+      <span class="key"><i style="background:var(--fire)"></i>Wildfire or prescribed burn</span>
+      <span class="key"><i style="border:2px solid #fff;width:12px;height:12px"></i>Earthquake</span>
+      <span class="key"><i style="background:#eef2ff;width:6px;height:6px"></i>Insured location</span>
+    </div>
+    <div id="card"></div>
+  </div>
+  <aside class="side">
+    <div class="kpis">
+      <div class="kpi hot"><b id="k1">$0</b><span>TIV inside active hazard footprints</span></div>
+      <div class="kpi"><b id="k2">0</b><span>Policies flagged of <span id="kn">0</span></span></div>
+      <div class="kpi"><b id="k3">0</b><span>Actions routed</span></div>
+      <div class="kpi"><b id="k4">0</b><span>Hazard events processed</span></div>
+    </div>
+    <div class="feed">
+      <h3>Event stream <small id="feedsrc">Condense topic risk.exposures</small></h3>
+      <ul id="log" aria-live="polite"></ul>
+    </div>
+  </aside>
+</div>
+
+<section class="band" aria-labelledby="pipeh">
+  <div class="bandhead">
+    <h2 id="pipeh">How Condense turns raw feeds into decisions</h2>
+    <p>Every event above moved through this pipeline: ingested from public feeds, joined to policy locations, scored, then routed to the team that acts on it.</p>
+  </div>
+  <div class="pipe">
+    <div class="col" id="srcs"></div>
+    <div class="runtime">
+      <h3>Condense runtime <small>Kafka-native, deployed in your own cloud</small></h3>
+      <div class="stages" id="stages"></div>
+      <div class="track" id="track"><i></i></div>
+      <div class="facts"><span>Prebuilt source and sink connectors</span><span>Low-code transforms</span><span>Custom logic from Git</span><span>Data stays in your cloud account</span></div>
+    </div>
+    <div class="col" id="sinks"></div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="toph">
+  <div class="bandhead">
+    <h2 id="toph">Most exposed policies right now</h2>
+    <p>Ranked by risk score, then insured value. Select a row to find it on the map.</p>
+  </div>
+  <div class="scroll"><table id="tbl"><thead><tr><th>Policy</th><th>Location</th><th>Hazards</th><th class="num">TIV</th><th>Score</th><th class="hide-s">Routed to</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<details class="notes">
+  <summary>Sources and method</summary>
+  <p>Hazard data: api.weather.gov active alerts (county and storm polygons), USGS earthquake feed (M2.5+, past 7 days), NIFC WFIGS current wildland fire incidents (50+ acres), FEMA National Flood Hazard Layer looked up at each insured point. When the page can reach those services it pulls them live; otherwise it uses the snapshot noted in the badge.</p>
+  <p>Portfolio: sample book of business, generated for this demo. Names, policy numbers and values are illustrative, not real insureds. Locations that land in open water on the FEMA map are left out.</p>
+  <p>Scoring: each active alert adds weight by type (flood and red flag warnings highest), doubled inside a storm-based warning polygon; flood alerts are amplified for FEMA high-risk zones (A, AE, VE); fires within 25 km and quakes of M3.5+ within 40 km add weight; wood frame and pre-1980 buildings get a wind penalty. Score is capped at 100. This is a demo model, not a rating model.</p>
+</details>
+</div>
+<div id="tip"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<!--DATA-->
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=m=>m>=1000?"$"+(m/1000).toFixed(2)+"B":"$"+(m>=100?m.toFixed(0):m.toFixed(1))+"M";
+const ST={"01":"AL","02":"AK","04":"AZ","05":"AR","06":"CA","08":"CO","09":"CT","10":"DE","11":"DC","12":"FL","13":"GA","15":"HI","16":"ID","17":"IL","18":"IN","19":"IA","20":"KS","21":"KY","22":"LA","23":"ME","24":"MD","25":"MA","26":"MI","27":"MN","28":"MS","29":"MO","30":"MT","31":"NE","32":"NV","33":"NH","34":"NJ","35":"NM","36":"NY","37":"NC","38":"ND","39":"OH","40":"OK","41":"OR","42":"PA","44":"RI","45":"SC","46":"SD","47":"TN","48":"TX","49":"UT","50":"VT","51":"VA","53":"WA","54":"WV","55":"WI","56":"WY"};
+const W={"Flood Warning":40,"Flash Flood Warning":50,"Flood Watch":20,"Flash Flood Watch":22,"Flood Advisory":14,"Coastal Flood Warning":38,"Coastal Flood Advisory":18,"Storm Surge Warning":55,"Hurricane Warning":60,"Tropical Storm Warning":40,"Tornado Warning":60,"Tornado Watch":25,"Severe Thunderstorm Warning":38,"Severe Thunderstorm Watch":15,"High Wind Warning":30,"High Wind Watch":14,"Extreme Wind Warning":60,"Wind Advisory":12,"Lake Wind Advisory":6,"Red Flag Warning":35,"Fire Weather Watch":15,"Winter Storm Warning":28,"Ice Storm Warning":38,"Blizzard Warning":32,"Winter Weather Advisory":10,"Winter Storm Watch":12,"Hard Freeze Warning":18,"Freeze Warning":12,"Extreme Cold Warning":20,"High Surf Warning":15,"High Surf Advisory":8,"Beach Hazards Statement":4,"Freezing Fog Advisory":4,"Special Weather Statement":5};
+const FLOODISH=/Flood|Surge|Hurricane|Tropical/;
+const HCOL={flood:"#5b8cff",wind:"#4fc1c6",winter:"#c9d3ff",fire:"#ff8a3d",quake:"#ffffff",coast:"#7fe0d0",other:"#f7e463"};
+const kind=e=>/Fire|Red Flag/.test(e)?"fire":/Flood|Surge|Hurricane|Tropical/.test(e)?"flood":/Wind|Tornado|Thunder/.test(e)?"wind":/Winter|Ice|Blizzard|Freez|Cold|Snow/.test(e)?"winter":/Surf|Beach|Rip/.test(e)?"coast":"other";
+const heat=d3.scaleLinear().domain([0,33,66,100]).range(["#3b4fd8","#4fc1c6","#f7e463","#e8452c"]).clamp(true);
+const SRC=[["nws","NWS alerts","api.weather.gov, CAP"],["fire","Wildfire incidents","NIFC WFIGS"],["quake","Earthquakes","USGS real-time feed"],["fema","Flood zones","FEMA NFHL"]];
+const STG=[["Ingest","wx.alerts.raw + hz.events.raw"],["Geo-enrich","join policy locations"],["Score","risk model v1"],["Route","risk.exposures"]];
+const SNK=[["uw","Underwriting","hold new binds"],["claims","Claims","pre-stage adjusters"],["notify","Policyholder alerts","SMS and email"],["cat","Cat desk","reinsurance exposure"]];
+$("#srcs").innerHTML=SRC.map(s=>`<div class="node" id="s-${s[0]}">${s[1]}<small>${s[2]}</small></div>`).join("");
+$("#stages").innerHTML=STG.map((s,i)=>`<div class="stage" id="g${i}"><b>${s[0]}</b><code>${s[1]}</code><span class="n" id="gn${i}">0</span></div>`).join("");
+$("#sinks").innerHTML=SNK.map(s=>`<div class="node" id="k-${s[0]}">${s[1]}<small>${s[2]}</small></div>`).join("");
+
+const topo=window.TOPO, counties=topojson.feature(topo,topo.objects.counties).features;
+const states=topojson.mesh(topo,topo.objects.states,(a,b)=>a!==b), nation=topojson.feature(topo,topo.objects.nation);
+const proj=d3.geoAlbersUsa().scale(1300).translate([487.5,305]), path=d3.geoPath(proj);
+const byId=new Map(counties.map(c=>[c.id,c]));
+counties.forEach(c=>{c.bb=d3.geoBounds(c)});
+const countyOf=(lon,lat)=>{for(const c of counties){const b=c.bb;if(lon<b[0][0]||lon>b[1][0]||lat<b[0][1]||lat>b[1][1])continue;if(d3.geoContains(c,[lon,lat]))return c}return null};
+
+const svg=d3.select("#map"), root=svg.append("g");
+root.append("path").datum(nation).attr("d",path).attr("fill","#13204a");
+const gC=root.append("g"), gS=root.append("path").datum(states).attr("d",path).attr("fill","none").attr("stroke","#3a4c8f").attr("stroke-width",.7).attr("vector-effect","non-scaling-stroke");
+const gPoly=root.append("g"), gFire=root.append("g"), gQ=root.append("g"), gP=root.append("g"), gPulse=root.append("g");
+gC.selectAll("path").data(counties).join("path").attr("d",path).attr("fill","transparent").attr("stroke","#1b2a60").attr("stroke-width",.25).attr("vector-effect","non-scaling-stroke");
+let K=1;
+const zoom=d3.zoom().scaleExtent([1,14]).translateExtent([[0,0],[975,610]]).on("zoom",e=>{K=e.transform.k;root.attr("transform",e.transform);gP.selectAll("circle").attr("r",p=>pr(p)/K).attr("stroke-width",.6/K);gFire.selectAll("circle").attr("r",f=>fr(f)/K);gQ.selectAll("circle").attr("r",q=>qr(q)/K).attr("stroke-width",1.2/K)});
+svg.call(zoom);
+$("#reset").onclick=()=>{svg.transition().duration(700).call(zoom.transform,d3.zoomIdentity);hideCard()};
+const zoomTo=(lon,lat,k=6)=>{const p=proj([lon,lat]);if(!p)return;svg.transition().duration(900).call(zoom.transform,d3.zoomIdentity.translate(487.5-p[0]*k,305-p[1]*k).scale(k))};
+
+const tip=$("#tip");
+const showTip=(e,h)=>{tip.innerHTML=h;tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-270)+"px";tip.style.top=(e.clientY+14)+"px"};
+const hideTip=()=>tip.style.display="none";
+
+const LAY={alerts:true,fires:true,quakes:true,portfolio:true,flood:false};
+const LBL={alerts:"Weather alerts",fires:"Fires",quakes:"Quakes",portfolio:"Portfolio",flood:"Color by flood zone"};
+$("#layers").innerHTML=Object.keys(LAY).map(k=>`<button data-k="${k}" class="${LAY[k]?"on":""}" aria-pressed="${LAY[k]}">${LBL[k]}</button>`).join("");
+$("#layers").onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=b.dataset.k;LAY[k]=!LAY[k];b.classList.toggle("on",LAY[k]);b.setAttribute("aria-pressed",LAY[k]);applyLayers()};
+
+let ALERTS=[],FIRES=[],QUAKES=[],PORT=[],ZONES=[];
+const pr=p=>1.6+Math.sqrt(p.tiv)/3.2, fr=f=>2.4+Math.sqrt(f.acres)/14, qr=q=>q.mag*2.2;
+const zoneCol=z=>/^V/.test(z)?"#e8452c":/^A/.test(z)?"#f7e463":z==="X5"?"#4fc1c6":z==="D"?"#9aa6d1":"#3b4fd8";
+function applyLayers(){
+  gC.selectAll("path").attr("fill",c=>LAY.alerts&&c.w?d3.color(heat(c.w*1.6)).copy({opacity:.72}):"transparent");
+  gPoly.attr("display",LAY.alerts?null:"none");gFire.attr("display",LAY.fires?null:"none");gQ.attr("display",LAY.quakes?null:"none");gP.attr("display",LAY.portfolio?null:"none");
+  gP.selectAll("circle").attr("fill",p=>LAY.flood?zoneCol(p.zone):p.score>0?heat(p.score):"#eef2ff").attr("fill-opacity",p=>p.score>0||LAY.flood?.95:.45);
+}
+
+async function getJSON(u,ms=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw 0;return await r.json()}finally{clearTimeout(t)}}
+const ON_CONDENSE=location.hostname==="app.condense.io", FORCE_SNAP=/[?&]replay\b/.test(location.search);
+const FEED=ON_CONDENSE?location.pathname.replace(/\/(index\.html)?$/,"")+"/feed":null;
+let CSTATS=null;
+async function loadCondense(){
+  const j=await getJSON(FEED+"?t="+Date.now(),15000);
+  if(!j.stats||!j.stats.last_scored)throw new Error("condense still warming up");
+  CSTATS=j;
+  return {al:j.alerts.filter(a=>a.fips&&a.fips.length).map(a=>({...a,fips:a.fips.filter(f=>ST[f.slice(0,2)])})).filter(a=>a.fips.length),
+    fi:j.fires,qs:j.quakes.filter(q=>proj([q.lon,q.lat])&&q.mag>=2.5),taken:j.taken,src:"condense"};
+}
+async function loadLive(){
+  const [a,q,f]=await Promise.all([
+    getJSON("https://api.weather.gov/alerts/active?status=actual"),
+    getJSON("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson"),
+    getJSON("https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0/query?where=IncidentSize%3E%3D50&outFields=IncidentName,IncidentSize,PercentContained,FireDiscoveryDateTime,POOState&returnGeometry=true&outSR=4326&f=json").catch(()=>({features:[]}))]);
+  const al=a.features.map(x=>{const p=x.properties;const fips=(p.geocode.SAME||[]).filter(s=>/^0[0-5]\d/.test(s)&&ST[s.slice(1,3)]).map(s=>s.slice(1));
+    return fips.length?{e:p.event,fips,ends:(p.ends||p.expires||"").slice(0,16),o:(p.senderName||"").replace("NWS ",""),poly:x.geometry&&x.geometry.type==="Polygon"?x.geometry.coordinates[0]:null}:null}).filter(Boolean);
+  const cut=Date.now()-21*864e5;
+  const fi=(f.features||[]).map(x=>({lon:x.geometry.x,lat:x.geometry.y,name:x.attributes.IncidentName,acres:Math.round(x.attributes.IncidentSize||0),pc:x.attributes.PercentContained,st:(x.attributes.POOState||"").replace("US-",""),d:x.attributes.FireDiscoveryDateTime})).filter(x=>x.d>=cut||(x.pc!=null&&x.pc<100&&x.acres>500)).map(x=>({...x,d:new Date(x.d).toISOString().slice(0,10)}));
+  const qs=q.features.map(x=>({lon:x.geometry.coordinates[0],lat:x.geometry.coordinates[1],mag:x.properties.mag,place:x.properties.place,t:new Date(x.properties.time).toISOString().slice(0,16)})).filter(x=>proj([x.lon,x.lat])&&x.mag>=2.5);
+  return {al,fi,qs,taken:a.updated||new Date().toISOString()};
+}
+function loadSnap(){
+  const S=window.SNAP;
+  return {al:S.alerts.map(a=>{const pts=a[5]?a[5].split(",").map(Number):null;const poly=pts?pts.reduce((r,v,i)=>(i%2?r[r.length-1].push(v):r.push([v]),r),[]):null;return {e:a[0],fips:a[2].split(" "),ends:a[3],o:a[4],poly}}),
+    fi:S.fires.map(f=>({lon:f[0],lat:f[1],name:f[2],acres:f[3],pc:f[4],st:f[5],d:f[6]})),
+    qs:S.quakes.map(q=>({lon:q[0],lat:q[1],mag:q[2],place:q[3],t:q[4]})),taken:S.taken};
+}
+const km=(a,b,c,d)=>{const r=Math.PI/180,x=(c-a)*r*Math.cos((b+d)/2*r),y=(d-b)*r;return Math.sqrt(x*x+y*y)*6371};
+
+function score(){
+  const cw=new Map();
+  ALERTS.forEach((a,i)=>{a.i=i;a.w=W[a.e]??5;a.kind=kind(a.e);a.fips.forEach(f=>{const c=byId.get(f);if(c){c.w=Math.max(c.w||0,a.w);(c.al=c.al||[]).push(a)}})});
+  PORT.forEach(p=>{p.h=[];p.score=0;p.alerts=[];
+    const c=p.county;
+    if(c&&c.al)for(const a of c.al){let w=a.w;const inPoly=a.poly&&d3.geoContains({type:"Polygon",coordinates:[a.poly]},[p.lon,p.lat]);if(a.poly&&!inPoly)w*=.5;if(inPoly)w*=1.5;
+      if(FLOODISH.test(a.e))w*=/^V/.test(p.zone)?1.6:/^A/.test(p.zone)?1.4:p.zone==="X5"?1.15:.8;
+      if(a.kind==="wind")w*=(p.k==="Wood frame"?1.25:1)*(p.y<1980?1.1:1);
+      p.score+=w;p.alerts.push(a);p.h.push([a.e,a.kind])}
+    for(const f of FIRES){const d=km(p.lon,p.lat,f.lon,f.lat);if(d<25){const rx=/\bRX\b|Rx|Pile/i.test(f.name);const w=(rx?12:30)*(1-d/25)*(f.pc==null||f.pc<100?1:.4);p.score+=w;p.h.push([(rx?"Prescribed burn ":"Wildfire ")+Math.round(d)+" km","fire"]);(f.hits=f.hits||[]).push(p)}}
+    for(const q of QUAKES){if(q.mag<3.5)continue;const d=km(p.lon,p.lat,q.lon,q.lat);if(d<40){p.score+=10+(q.mag-3.5)*15;p.h.push(["M"+q.mag.toFixed(1)+" quake "+Math.round(d)+" km","quake"]);(q.hits=q.hits||[]).push(p)}}
+    if(/^V|^A/.test(p.zone)){p.score+=8;p.h.push(["FEMA zone "+p.zone,"flood"])}
+    p.score=Math.min(100,Math.round(p.score));
+    p.route=p.score>=60?["claims","notify","cat"]:p.score>=40?["notify","uw"]:p.score>=25?["uw"]:[];
+  });
+  ALERTS.forEach(a=>{a.hits=PORT.filter(p=>p.alerts.includes(a))});
+}
+
+function draw(){
+  gPoly.selectAll("path").data(ALERTS.filter(a=>a.poly)).join("path").attr("d",a=>path({type:"Polygon",coordinates:[a.poly]})).attr("fill",a=>d3.color(heat(a.w*1.6)).copy({opacity:.35})).attr("stroke",a=>heat(a.w*1.6)).attr("stroke-width",1.2).attr("vector-effect","non-scaling-stroke")
+    .on("mousemove",(e,a)=>showTip(e,`<b>${esc(a.e)}</b><br>${esc(a.o)}, until ${esc(a.ends.replace("T"," "))}<br>${a.hits.length} policies inside`)).on("mouseleave",hideTip);
+  gC.selectAll("path").on("mousemove",(e,c)=>{if(!c.al)return hideTip();showTip(e,`<b>${esc(c.properties.name)}, ${ST[c.id.slice(0,2)]||""}</b><br>${[...new Set(c.al.map(a=>a.e))].map(esc).join("<br>")}`)}).on("mouseleave",hideTip);
+  gFire.selectAll("circle").data(FIRES.filter(f=>proj([f.lon,f.lat]))).join("circle").attr("cx",f=>proj([f.lon,f.lat])[0]).attr("cy",f=>proj([f.lon,f.lat])[1]).attr("r",f=>fr(f)/K).attr("fill","var(--fire)").attr("fill-opacity",.85).style("filter","drop-shadow(0 0 4px #ff8a3d)")
+    .on("mousemove",(e,f)=>showTip(e,`<b>${esc(f.name)}</b>, ${esc(f.st)}<br>${f.acres.toLocaleString()} acres, ${f.pc==null?"containment not reported":f.pc+"% contained"}<br>Discovered ${esc(f.d)}`)).on("mouseleave",hideTip);
+  gQ.selectAll("circle").data(QUAKES.filter(q=>proj([q.lon,q.lat]))).join("circle").attr("cx",q=>proj([q.lon,q.lat])[0]).attr("cy",q=>proj([q.lon,q.lat])[1]).attr("r",q=>qr(q)/K).attr("fill","none").attr("stroke","#fff").attr("stroke-opacity",q=>q.mag>=3.5?.95:.4).attr("stroke-width",1.2/K)
+    .on("mousemove",(e,q)=>showTip(e,`<b>M${q.mag.toFixed(1)}</b> ${esc(q.place)}<br>${esc(q.t.replace("T"," "))} UTC`)).on("mouseleave",hideTip);
+  gP.selectAll("circle").data(PORT.filter(p=>p.xy).sort((a,b)=>a.score-b.score)).join("circle").attr("cx",p=>p.xy[0]).attr("cy",p=>p.xy[1]).attr("r",p=>pr(p)/K).attr("stroke","#0b1433").attr("stroke-width",.6/K)
+    .on("mousemove",(e,p)=>showTip(e,`<b>${esc(p.n)}</b><br>${esc(p.c)} · ${money(p.tiv)} · score ${p.score}`)).on("mouseleave",hideTip).on("click",(e,p)=>openCard(p));
+  applyLayers();
+}
+
+function openCard(p){
+  const c=$("#card");c.style.display="block";
+  c.innerHTML=`<button class="x" aria-label="Close">Close</button><h3>${esc(p.n)}</h3><div style="color:var(--mute)">${esc(p.id)} · ${esc(p.t)}</div>
+  <dl><dt>Location</dt><dd>${esc(p.c)}${p.county?", "+esc(p.county.properties.name)+" County":""}</dd><dt>TIV</dt><dd>${money(p.tiv)}</dd><dt>Build</dt><dd>${esc(p.k)}, ${p.y}</dd><dt>FEMA zone</dt><dd>${esc(p.zone==="X5"?"X (0.2% annual chance)":p.zone==="N"?"Not mapped":p.zone)}</dd><dt>Score</dt><dd><b style="color:${heat(p.score)}">${p.score}</b> / 100</dd>
+  <dt>Hazards</dt><dd>${p.h.length?p.h.map(h=>`<span class="chip" style="background:${HCOL[h[1]]}">${esc(h[0])}</span>`).join(" "):"None active"}</dd>
+  <dt>Routed to</dt><dd>${p.route.length?p.route.map(r=>SNK.find(s=>s[0]===r)[1]).join(", "):"No action"}</dd></dl>`;
+  c.querySelector(".x").onclick=hideCard;
+  zoomTo(p.lon,p.lat,7);
+}
+function hideCard(){$("#card").style.display="none"}
+
+function table(){
+  const top=PORT.filter(p=>p.score>0).sort((a,b)=>b.score-a.score||b.tiv-a.tiv).slice(0,15);
+  $("#tbl tbody").innerHTML=top.length?top.map(p=>`<tr class="pick" data-id="${esc(p.id)}"><td><b>${esc(p.n)}</b><br><span style="color:var(--mute);font-size:12.5px">${esc(p.id)} · ${esc(p.t)}</span></td><td>${esc(p.c)}</td><td>${[...new Map(p.h.map(h=>[h[0],h])).values()].slice(0,3).map(h=>`<span class="chip" style="background:${HCOL[h[1]]}">${esc(h[0])}</span>`).join(" ")}</td><td class="num">${money(p.tiv)}</td><td class="num"><span class="bar"><i style="width:${p.score}%;background:${heat(p.score)}"></i></span>${p.score}</td><td class="hide-s">${p.route.map(r=>SNK.find(s=>s[0]===r)[1]).join(", ")||"Watchlist"}</td></tr>`).join(""):`<tr><td colspan="6">No insured locations sit inside an active hazard footprint right now.</td></tr>`;
+  $("#tbl tbody").onclick=e=>{const r=e.target.closest("tr[data-id]");if(!r)return;const p=PORT.find(x=>x.id===r.dataset.id);openCard(p);$("#map").scrollIntoView({behavior:"smooth",block:"center"})};
+}
+
+// stream replay
+let timer=null, tally={tiv:0,flag:new Set(),act:0,ev:0,st:[0,0,0,0]};
+const setK=()=>{$("#k1").textContent=money(tally.tiv);$("#k2").textContent=tally.flag.size;$("#k3").textContent=tally.act;$("#k4").textContent=tally.ev;tally.st.forEach((n,i)=>$("#gn"+i).textContent=n)};
+const flash=(el,cls="flash",ms=420)=>{if(!el)return;el.classList.add(cls);setTimeout(()=>el.classList.remove(cls),ms)};
+function pulse(lon,lat,col){const p=proj([lon,lat]);if(!p)return;const c=gPulse.append("circle").attr("cx",p[0]).attr("cy",p[1]).attr("r",2/K).attr("fill","none").attr("stroke",col).attr("stroke-width",2/K).attr("vector-effect","non-scaling-stroke");c.transition().duration(1400).ease(d3.easeCubicOut).attr("r",26/K).attr("stroke-opacity",0).remove()}
+function centroid(a){if(a.poly){const g={type:"Polygon",coordinates:[a.poly]};return d3.geoCentroid(g)}const c=a.fips.map(f=>byId.get(f)).filter(Boolean);return c.length?d3.geoCentroid(c[0]):null}
+function buildEvents(){
+  const ev=[];
+  ALERTS.forEach(a=>ev.push({src:"nws",lbl:a.e,where:a.fips.map(f=>{const c=byId.get(f);return c?c.properties.name+" "+ST[f.slice(0,2)]:null}).filter(Boolean).slice(0,2).join(", ")||a.o,at:centroid(a),hits:a.hits,col:heat(a.w*1.6),kind:a.kind,w:a.w}));
+  FIRES.forEach(f=>ev.push({src:"fire",lbl:/\bRX\b|Rx|Pile/i.test(f.name)?"Prescribed burn":"Wildfire",where:f.name+", "+f.st,at:[f.lon,f.lat],hits:f.hits||[],col:"#ff8a3d",kind:"fire",w:10}));
+  QUAKES.filter(q=>q.mag>=3).forEach(q=>ev.push({src:"quake",lbl:"M"+q.mag.toFixed(1)+" earthquake",where:q.place,at:[q.lon,q.lat],hits:q.hits||[],col:"#fff",kind:"quake",w:8}));
+  ev.sort((a,b)=>(a.hits.length>0)-(b.hits.length>0)||Math.random()-.5);
+  // interleave: quiet events first, impactful ones land through the run
+  const quiet=ev.filter(e=>!e.hits.length), loud=ev.filter(e=>e.hits.length);const out=[];
+  while(quiet.length||loud.length){out.push(...quiet.splice(0,2));if(loud.length)out.push(loud.shift())}
+  return out;
+}
+function replay(){
+  clearInterval(timer);$("#log").innerHTML="";tally={tiv:0,flag:new Set(),act:0,ev:0,st:[0,0,0,0]};setK();
+  const ev=buildEvents();let i=0;const t0=performance.now();
+  flash($("#s-fema"));
+  timer=setInterval(()=>{
+    if(i>=ev.length){clearInterval(timer);timer=null;return}
+    const e=ev[i++];tally.ev++;
+    flash($("#s-"+e.src));
+    STG.forEach((s,j)=>setTimeout(()=>{tally.st[j]+=j<2||e.hits.length?1:0;if(j<2||e.hits.length)flash($("#g"+j));setK()},90*(j+1)));
+    const tr=$("#track");tr.classList.remove("go");void tr.offsetWidth;tr.classList.add("go");
+    if(e.at)pulse(e.at[0],e.at[1],e.col);
+    if(e.hits.length){
+      const fresh=e.hits.filter(p=>!tally.flag.has(p.id));fresh.forEach(p=>{tally.flag.add(p.id);tally.tiv+=p.tiv});
+      const routes=[...new Set(e.hits.flatMap(p=>p.route))];tally.act+=e.hits.reduce((n,p)=>n+p.route.length,0);
+      setTimeout(()=>routes.forEach(r=>flash($("#k-"+r),"sinkflash",600)),420);
+      const tiv=e.hits.reduce((s,p)=>s+p.tiv,0);
+      const li=document.createElement("li");
+      li.innerHTML=`<span class="t">+${((performance.now()-t0)/1000).toFixed(2)}s</span><span class="chip" style="background:${HCOL[e.kind]}">${esc(e.lbl)}</span>${esc(e.where)}<br>${e.hits.length} ${e.hits.length===1?"policy":"policies"}, ${money(tiv)} TIV <span class="act">${routes.length?"→ "+routes.map(r=>SNK.find(s=>s[0]===r)[1]).join(", "):"→ watchlist"}</span>`;
+      $("#log").prepend(li);
+    }
+    setK();
+  },matchMedia("(prefers-reduced-motion: reduce)").matches?60:260);
+}
+$("#replay").onclick=replay;
+
+function applyData(D){
+  counties.forEach(c=>{delete c.w;delete c.al});FIRES.forEach(f=>delete f.hits);QUAKES.forEach(q=>delete q.hits);
+  ALERTS=D.al;ALERTS.forEach(a=>{if(a.poly&&d3.geoArea({type:"Polygon",coordinates:[a.poly]})>2*Math.PI)a.poly=a.poly.slice().reverse()});FIRES=D.fi;QUAKES=D.qs;
+  score();draw();table();
+  const when=new Date(D.taken).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+  $("#mode").classList.toggle("live",D.src!=="snap");
+  $("#modetxt").textContent=D.src==="condense"?"Live from Condense · "+when:D.src==="direct"?"Live feeds · "+when:"Recorded snapshot · "+when;
+  const flagged=PORT.filter(p=>p.alerts.length||p.h.some(h=>h[1]==="fire"||h[1]==="quake")), tiv=flagged.reduce((s,p)=>s+p.tiv,0);
+  $("#headline").textContent=`${money(tiv)} of insured value sits under an active hazard right now`;
+  const cs=D.src==="condense"&&CSTATS?` Condense has processed ${(CSTATS.stats.alerts_in+CSTATS.stats.hazards_in).toLocaleString()} events and published ${CSTATS.stats.exposures_out.toLocaleString()} exposure changes since ${new Date(CSTATS.stats.started).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}.`:"";
+  $("#subline").textContent=`${ALERTS.length} weather alerts, ${FIRES.length} fire incidents and ${QUAKES.length} earthquakes, checked against ${PORT.length} sample policies and their FEMA flood zones.`+(cs||" Condense streams each event, scores it, and routes the result.");
+  const alt=$("#altview");if(alt){alt.style.display=ON_CONDENSE?"":"none";alt.textContent=FORCE_SNAP?"Back to live view":"Watch the recorded snapshot";alt.href=FORCE_SNAP?location.pathname:location.pathname+"?replay"}
+}
+async function getData(){
+  if(FORCE_SNAP)return {...loadSnap(),src:"snap"};
+  if(ON_CONDENSE){try{return await loadCondense()}catch(e){return {...loadSnap(),src:"snap"}}}
+  try{return {...await loadLive(),src:"direct"}}catch(e){return {...loadSnap(),src:"snap"}}
+}
+(async()=>{
+  const Z=(window.SNAP.zones||"").split(",");
+  PORT=buildPortfolio().map((p,i)=>({...p,zone:Z[i]||"N"})).filter(p=>p.zone!=="W");
+  PORT.forEach(p=>{p.xy=proj([p.lon,p.lat]);p.county=countyOf(p.lon,p.lat)});
+  $("#kn").textContent=PORT.length;
+  const D=await getData();applyData(D);
+  replay();
+  if(ON_CONDENSE&&!FORCE_SNAP)setInterval(async()=>{if(timer)return;try{const N=await loadCondense();applyData(N)}catch(e){}},60000);
+})();
+}
+</script>
+</body>
+</html>

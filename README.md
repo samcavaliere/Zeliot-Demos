@@ -3,3 +3,4 @@
 Demos that run on Zeliot Condense.
 
 - [parametric-demo](parametric-demo/): real-time parametric insurance triggers from live METAR weather stations and NWS alerts.
+- [risk-radar-demo](risk-radar-demo/): Portfolio Risk Radar, live hazards scored against a sample insurance portfolio on Condense.
