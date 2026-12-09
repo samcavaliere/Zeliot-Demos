@@ -2,7 +2,7 @@
 
 Live hazards against a sample insurance book of business, running as a Condense pipeline.
 
-Live demo: https://app.condense.io/ (URL added after deploy)
+Live demo: https://app.condense.io/3eb48129-ce3e-4a69-add4-731c58f5ff42/ (JSON at /feed, `?replay` for the recorded snapshot)
 
 ## Pipeline
 
