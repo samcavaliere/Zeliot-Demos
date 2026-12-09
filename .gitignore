@@ -1,0 +1,4 @@
+node_modules/
+.env
+*.log
+parametric-demo/monitor/data/counties-10m.json

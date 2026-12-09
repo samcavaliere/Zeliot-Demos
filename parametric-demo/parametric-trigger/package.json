@@ -1,0 +1,1 @@
+{ "name": "parametric-trigger", "version": "1.0.1", "private": true, "main": "index.js", "scripts": { "start": "node index.js" }, "engines": { "node": ">=20" }, "dependencies": { "kafkajs": "2.2.4" } }

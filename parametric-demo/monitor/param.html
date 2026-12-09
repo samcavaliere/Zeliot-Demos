@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parametric Trigger Monitor</title>
+<meta name="claude:search" content="A parametric insurance trigger monitor. It joins METAR weather station observations with National Weather Service alerts by location and time, checks sample parametric policies against wind, flood and freeze triggers, and replays the last six hours as a stream through a Condense pipeline. Dark weather-chart map with station gusts, policy status, an evidence feed and payout totals.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;600&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a parametric claims desk at the moment a trigger fires: exact, evidence first, built to be shown live.
+   IDEA: a weather chart with a stopwatch: station readings and NWS warnings meet over each insured point in time.
+   PICTURE: the county map with stations as gust-coloured squares and policies as rings that arm, then fire, as the clock runs.
+   COLOUR and TYPE: navy ground in both themes; heat scale blue, teal, yellow, red; Red Hat Display 800, Red Hat Text, Red Hat Mono for evidence.
+   LAYOUT: title row and clock, map with trigger feed beside it, Condense pipeline band, policy table, method notes. */
+:root{color-scheme:dark;--bg:#0b1433;--bg2:#101c44;--panel:#13214f;--line:#22316a;--ink:#eef2ff;--mute:#9aa6d1;--c1:#3b4fd8;--c2:#4fc1c6;--c3:#f7e463;--c4:#e8452c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;margin:0;text-wrap:balance}
+h1{font-size:clamp(26px,3.4vw,40px);font-weight:800;line-height:1.05}
+h2{font-size:22px;font-weight:700;line-height:1.15}
+.wrap{max-width:1400px;margin:0 auto;padding:18px max(2.5vw,14px) 40px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.sub{color:var(--mute);margin:6px 0 0;max-width:72ch}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--c3)}
+.live .dot{background:#3ee07a;animation:ping 1.6s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 #3ee07a}70%,100%{box-shadow:0 0 0 9px transparent}}
+button,select{font:600 14px "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:var(--c2)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--c3);outline-offset:2px}
+button.primary{background:var(--c4);border-color:var(--c4)}
+.clockbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:12px}
+.clock{font:800 26px/1 "Red Hat Display";font-variant-numeric:tabular-nums;white-space:nowrap}
+.clock small{display:block;font:500 12px "Red Hat Text";color:var(--mute);margin-top:3px}
+#scrub{flex:1 1 220px;accent-color:var(--c3);height:28px}
+.kpis{display:flex;flex-wrap:wrap;gap:8px 18px;margin-left:auto}
+.kpi b{font:800 22px/1 "Red Hat Display";white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi span{display:block;font-size:12px;color:var(--mute)}
+.kpi.hot b{color:var(--c3)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px}
+.mapbox{position:relative;background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+#map{display:block;width:100%;height:auto;aspect-ratio:975/610;cursor:grab}
+.jump{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 20px)}
+.jump button{min-height:34px;font-size:13px;padding:0 10px;background:rgba(11,20,51,.85)}
+.legend{position:absolute;left:12px;bottom:10px;right:12px;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12.5px;color:var(--mute)}
+.ramp{width:120px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3),var(--c4))}
+.key{display:inline-flex;gap:6px;align-items:center}
+.sq{width:9px;height:9px;display:inline-block;background:var(--c2)}
+.ring{width:11px;height:11px;border-radius:50%;display:inline-block;border:2px solid}
+.feed{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 12px 6px;display:flex;flex-direction:column}
+.feed h3{font-size:15px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.feed h3 small{font:500 12px "Red Hat Mono";color:var(--c2)}
+#log{list-style:none;margin:8px 0 0;padding:0;overflow:auto;max-height:520px;flex:1}
+#log li{border-top:1px solid var(--line);padding:8px 2px;font-size:13px;animation:in .35s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+#log .t{font:500 12px "Red Hat Mono";color:var(--mute);margin-right:6px}
+#log b.fire{color:var(--c4)}#log b.arm{color:var(--c3)}
+.chip{display:inline-block;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:600;margin-right:4px;white-space:nowrap;color:#0b1433}
+.band{margin-top:16px;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px}
+.bandhead{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.bandhead p{margin:0;color:var(--mute);font-size:14px;max-width:80ch}
+.flow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:stretch}
+.stg{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;position:relative;transition:border-color .15s,background .15s}
+.stg b{display:block;font:700 14px "Red Hat Display"}
+.stg code{display:block;font:500 11.5px "Red Hat Mono";color:var(--c2);word-break:break-word;margin-top:2px}
+.stg p{margin:6px 0 0;font-size:12.5px;color:var(--mute)}
+.stg .n{display:block;font:800 22px/1.1 "Red Hat Display";margin-top:6px;font-variant-numeric:tabular-nums}
+.stg.flash{border-color:var(--c3);background:#1b2c66}
+.stg.hit{border-color:var(--c4);background:#3a1d3a}
+.stg.src{border-style:dashed}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.facts span{font-size:12.5px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500;font-size:13px;border-top:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.pick{cursor:pointer}tr.pick:hover td{background:#16245a}
+.st{font-weight:700;white-space:nowrap}.st.T{color:var(--c4)}.st.A{color:var(--c3)}.st.C{color:var(--mute)}
+.scroll{overflow-x:auto}
+.filt{display:flex;gap:6px;flex-wrap:wrap}
+.filt button{min-height:34px;font-size:13px}.filt button.on{border-color:var(--c2);background:#1d2f6e}
+#card{position:absolute;right:12px;top:52px;width:min(380px,calc(100% - 24px));max-height:calc(100% - 64px);overflow:auto;background:rgba(11,20,51,.97);border:1px solid var(--c2);border-radius:14px;padding:14px;display:none;font-size:13.5px}
+#card h3{font-size:17px;margin-bottom:2px;padding-right:60px}
+#card .x{position:absolute;right:6px;top:6px;min-height:32px;padding:0 10px}
+#card pre{font:12px/1.45 "Red Hat Mono",monospace;background:#081030;border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto;margin:10px 0 0;white-space:pre}
+#card .cond{margin:8px 0 0;padding:0;list-style:none}
+#card .cond li{padding:3px 0}
+.notes{color:var(--mute);font-size:13.5px;margin-top:16px}
+.notes summary{cursor:pointer;color:var(--ink);font-weight:600}
+#tip{position:fixed;pointer-events:none;background:#0b1433;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12.5px;display:none;z-index:9;max-width:280px}
+@media(max-width:1050px){.top{grid-template-columns:1fr}.flow{grid-template-columns:repeat(3,minmax(0,1fr))}#log{max-height:320px}}
+@media(max-width:600px){.flow{grid-template-columns:1fr 1fr}.hide-s{display:none}.legend{position:static;padding:8px 12px}.kpis{margin-left:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1 id="headline">Parametric triggers, detected as the weather happens</h1>
+    <p class="sub" id="subline">METAR station readings and NWS alerts, joined on location and time for every policy, streamed through Condense.</p>
+  </div>
+  <span class="badge" id="mode"><span class="dot"></span><span id="modetxt">Loading feeds</span></span>
+</header>
+
+<div class="clockbar">
+  <button class="primary" id="play">Play</button>
+  <a id="altview" href="?replay" hidden style="color:#7cc4ff;font-size:12px;white-space:nowrap">Watch the recorded storm</a>
+  <div class="clock" id="clock">--:--<small id="clockz">replay clock</small></div>
+  <input type="range" id="scrub" min="0" max="100" value="0" aria-label="Replay time">
+  <div class="kpis">
+    <div class="kpi hot"><b id="k1">0</b><span>Triggers fired</span></div>
+    <div class="kpi"><b id="k2">$0</b><span>Payouts queued</span></div>
+    <div class="kpi"><b id="k3">0</b><span>Armed, one condition met</span></div>
+    <div class="kpi"><b id="k4">0</b><span>Observations joined</span></div>
+  </div>
+</div>
+
+<div class="top">
+  <div class="mapbox">
+    <svg id="map" viewBox="0 0 975 610" role="img" aria-label="Map of weather stations, NWS alerts and parametric policies"></svg>
+    <div class="jump" id="jump"></div>
+    <div class="legend">
+      <span class="key"><span class="sq"></span>METAR station, coloured by gust <span class="ramp"></span> 0 to 50+ kt</span>
+      <span class="key"><span class="ring" style="border-color:var(--mute)"></span>Clear</span>
+      <span class="key"><span class="ring" style="border-color:var(--c3)"></span>Armed</span>
+      <span class="key"><span class="ring" style="border-color:var(--c4);background:var(--c4)"></span>Triggered</span>
+    </div>
+    <div id="card"></div>
+  </div>
+  <aside class="feed">
+    <h3>Trigger stream <small>parametric.triggers</small></h3>
+    <ul id="log" aria-live="polite"></ul>
+  </aside>
+</div>
+
+<section class="band" aria-labelledby="pipeh">
+  <div class="bandhead">
+    <h2 id="pipeh">The Condense pipeline behind each trigger</h2>
+    <p>Two public feeds in, one decision out. Each stage is a step Condense runs continuously inside the customer's own cloud, with every intermediate stream kept as an auditable Kafka topic.</p>
+  </div>
+  <div class="flow" id="flow"></div>
+  <div class="facts"><span>Kafka-native, BYOC</span><span>Prebuilt HTTP polling connectors</span><span>Windowed stream join with watermark</span><span>Bad records to a dead letter topic</span><span>Evidence kept for every payout</span></div>
+</section>
+
+<section class="band" aria-labelledby="polh">
+  <div class="bandhead">
+    <h2 id="polh">Policy status at the replay clock</h2>
+    <div class="filt" id="filt"></div>
+  </div>
+  <div class="scroll"><table id="tbl"><thead><tr><th>Policy</th><th>Product and trigger</th><th>Station</th><th class="num">Peak</th><th>NWS alert</th><th>Status</th><th class="num">Payout</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<details class="notes">
+  <summary>Sources and method</summary>
+  <p>Station data: METAR observations from aviationweather.gov (wind, gust, temperature, precipitation, and the peak wind remark, PK WND). Alerts: api.weather.gov active alerts, matched to a policy by its county or, where the warning is storm-based, by the warning polygon. When the page can reach these services it pulls them live; otherwise it replays the snapshot named in the badge, with every alert in that snapshot treated as active across the replay window.</p>
+  <p>Live from Condense: when the page can reach the running Condense pipeline, it stops the replay and shows the decisions that pipeline made, read from its parametric.triggers stream every 15 seconds. Add ?replay to the address to force the replay instead.</p>
+  <p>Join: each policy is keyed to its nearest METAR station within 50 km. An observation is joined to a policy when it arrives inside the 60 minute window of an NWS alert that covers the policy. A trigger fires only when both sources agree: the station reading crosses the threshold and an alert of the matching type covers the location. One source alone leaves the policy armed for review, not paid.</p>
+  <p>Policies, insureds, limits and payout tiers are sample data created for this demo. The weather readings and alerts are real.</p>
+</details>
+</div>
+<div id="tip"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<!--DATA-->
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const usd=n=>"$"+Math.round(n).toLocaleString("en-US");
+const usdk=n=>n>=1e6?"$"+(n/1e6).toFixed(2)+"M":"$"+Math.round(n/1000)+"K";
+const ST={"01":"AL","02":"AK","04":"AZ","05":"AR","06":"CA","08":"CO","09":"CT","10":"DE","12":"FL","13":"GA","15":"HI","16":"ID","17":"IL","18":"IN","19":"IA","20":"KS","21":"KY","22":"LA","23":"ME","24":"MD","25":"MA","26":"MI","27":"MN","28":"MS","29":"MO","30":"MT","31":"NE","32":"NV","33":"NH","34":"NJ","35":"NM","36":"NY","37":"NC","38":"ND","39":"OH","40":"OK","41":"OR","42":"PA","44":"RI","45":"SC","46":"SD","47":"TN","48":"TX","49":"UT","50":"VT","51":"VA","53":"WA","54":"WV","55":"WI","56":"WY"};
+const heat=d3.scaleLinear().domain([0,20,35,50]).range(["#3b4fd8","#4fc1c6","#f7e463","#e8452c"]).clamp(true);
+const fmtZ=d=>d.toISOString().slice(11,16)+"Z";
+const fmtL=d=>d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+
+// products: a = alert test, s = station test returning {hit,val,tier}
+const PROD={
+  wind:{name:"Wind",col:"#4fc1c6",desc:"Peak gust 40 / 45 / 50 kt pays 50 / 75 / 100%, with an NWS wind alert in force",alert:e=>/High Wind|Wind Advisory|Extreme Wind|Tornado|Severe Thunderstorm|Hurricane|Tropical Storm/.test(e),
+    metric:o=>Math.max(o.g||0,o.pk||0,o.s||0),unit:"kt",tier:v=>v>=50?1:v>=45?.75:v>=40?.5:0},
+  flood:{name:"Flood",col:"#5b8cff",desc:"0.25 in of rain in 6 h at the station, with an NWS flood warning covering the location",alert:e=>/Flood Warning|Flash Flood/.test(e),
+    metric:(o,st)=>st.rain6,unit:"in",tier:v=>v>=.75?1:v>=.25?.5:0},
+  freeze:{name:"Freeze",col:"#c9d3ff",desc:"Two straight readings at or below -15 °C, with an NWS winter or cold alert in force",alert:e=>/Winter|Freeze|Cold|Ice Storm|Blizzard|Wind Chill/.test(e),
+    metric:(o,st)=>st.cold2,unit:"°C",tier:v=>v!=null&&v<=-15?1:0}
+};
+const STNPROD={KGTF:"wind",KHLN:"wind",KLVM:"wind",KBIL:"wind",KBZN:"wind",KCYS:"wind",KLAR:"freeze",KRWL:"wind",KCPR:"wind",KRIW:"freeze",KCOD:"wind",KMSO:"freeze",KBTM:"freeze",KSEA:"wind",KHQM:"wind",KPSC:"wind",KYKM:"wind",KGEG:"wind",KELN:"wind",KPDT:"wind",KLAX:"wind",KBUR:"wind",KOXR:"wind",KSAN:"wind",KONT:"wind",KRAL:"wind",KSNA:"wind",KSFO:"flood",KOAK:"flood",KSJC:"flood",KHAF:"flood",KMCO:"flood",KSFB:"flood",KDAB:"flood",KMLB:"flood",KTIX:"flood",KLEE:"flood",KDED:"flood",KPHX:"flood",KIWA:"flood",KBXK:"flood",KINW:"flood",KGTR:"flood",KHSV:"flood",KRMG:"flood",PHOG:"wind",PHNL:"wind",KPIR:"freeze",KJAN:"flood"};
+
+const topo=window.TOPO, counties=topojson.feature(topo,topo.objects.counties).features;
+const states=topojson.mesh(topo,topo.objects.states,(a,b)=>a!==b), nation=topojson.feature(topo,topo.objects.nation);
+const proj=d3.geoAlbersUsa().scale(1300).translate([487.5,305]), path=d3.geoPath(proj);
+const byId=new Map(counties.map(c=>[c.id,c]));counties.forEach(c=>c.bb=d3.geoBounds(c));
+const countyOf=(lon,lat)=>{for(const c of counties){const b=c.bb;if(lon<b[0][0]||lon>b[1][0]||lat<b[0][1]||lat>b[1][1])continue;if(d3.geoContains(c,[lon,lat]))return c}return null};
+const km=(a,b,c,d)=>{const r=Math.PI/180,x=(c-a)*r*Math.cos((b+d)/2*r),y=(d-b)*r;return Math.sqrt(x*x+y*y)*6371};
+
+const svg=d3.select("#map"),root=svg.append("g");
+root.append("path").datum(nation).attr("d",path).attr("fill","#13204a");
+const gC=root.append("g");
+gC.selectAll("path").data(counties).join("path").attr("d",path).attr("fill","transparent").attr("stroke","#1b2a60").attr("stroke-width",.25).attr("vector-effect","non-scaling-stroke");
+root.append("path").datum(states).attr("d",path).attr("fill","none").attr("stroke","#3a4c8f").attr("stroke-width",.7).attr("vector-effect","non-scaling-stroke");
+const gPoly=root.append("g"),gLink=root.append("g"),gStn=root.append("g"),gPol=root.append("g"),gPulse=root.append("g");
+let K=1;
+const rescale=()=>{gStn.selectAll("rect").attr("width",7/K).attr("height",7/K).attr("x",s=>s.xy[0]-3.5/K).attr("y",s=>s.xy[1]-3.5/K).attr("stroke-width",.8/K);gPol.selectAll("circle").attr("r",4.2/K).attr("stroke-width",1.8/K);gLink.selectAll("line").attr("stroke-width",.8/K)};
+const zoom=d3.zoom().scaleExtent([1,40]).translateExtent([[0,0],[975,610]]).on("zoom",e=>{K=e.transform.k;root.attr("transform",e.transform);rescale()});
+svg.call(zoom);
+const zoomTo=(lon,lat,k)=>{const p=proj([lon,lat]);if(!p)return;svg.transition().duration(900).call(zoom.transform,d3.zoomIdentity.translate(487.5-p[0]*k,305-p[1]*k).scale(k))};
+const JUMP=[["United States",null],["Great Falls, MT",[-111.4,47.3,12]],["Livingston, MT",[-110.6,45.7,14]],["Hoquiam, WA",[-123.6,47,14]],["Central Florida",[-81.2,28.7,10]],["Phoenix, AZ",[-112.2,33.4,12]],["Wyoming",[-107,42.5,6]]];
+$("#jump").innerHTML=JUMP.map((j,i)=>`<button data-i="${i}">${j[0]}</button>`).join("");
+$("#jump").onclick=e=>{const b=e.target.closest("button");if(!b)return;const j=JUMP[b.dataset.i];hideCard();j[1]?zoomTo(...j[1]):svg.transition().duration(800).call(zoom.transform,d3.zoomIdentity)};
+const tip=$("#tip");
+const showTip=(e,h)=>{tip.innerHTML=h;tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-290)+"px";tip.style.top=(e.clientY+14)+"px"};
+const hideTip=()=>tip.style.display="none";
+
+// ---------- data loading ----------
+async function getJSON(u,ms=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal,headers:{Accept:"application/geo+json"}});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+async function loadLive(){
+  const a=await getJSON("https://api.weather.gov/alerts/active?status=actual");
+  const alerts=a.features.map(x=>{const p=x.properties;const fips=(p.geocode.SAME||[]).filter(s=>/^0\d{5}$/.test(s)&&ST[s.slice(1,3)]).map(s=>s.slice(1));
+    return fips.length?{id:p.id,e:p.event,fips,from:Date.parse(p.effective||p.sent),to:Date.parse(p.ends||p.expires),o:(p.senderName||"").replace("NWS ",""),poly:x.geometry&&x.geometry.type==="Polygon"?x.geometry.coordinates[0]:null}:null}).filter(Boolean);
+  const S=window.METAR_SNAP.st, ids=Object.keys(S), stations={}, obs=[];
+  const res=await Promise.all(ids.map(id=>getJSON(`https://api.weather.gov/stations/${id}/observations?limit=40`,15000).then(j=>[id,j]).catch(()=>[id,null])));
+  let ok=0;
+  for(const [id,j] of res){if(!j)continue;ok++;stations[id]={lat:S[id][0],lon:S[id][1],name:S[id][2]};
+    for(const f of j.features){const p=f.properties;const kt=v=>v==null?null:Math.round(v/1.852);const pk=((p.rawMessage||"").match(/PK WND \d{3}(\d{2,3})\//)||[])[1];
+      obs.push({id,t:Date.parse(p.timestamp),s:kt(p.windSpeed&&p.windSpeed.value),g:kt(p.windGust&&p.windGust.value),T:p.temperature?p.temperature.value:null,p:p.precipitationLastHour&&p.precipitationLastHour.value!=null?p.precipitationLastHour.value/25.4:null,pk:pk?+pk:null,raw:p.rawMessage||""})}}
+  if(ok<10)throw new Error("stations");
+  const lo=Date.now()-8*36e5;
+  return {alerts,stations,obs:obs.filter(o=>o.t>=lo).sort((a,b)=>a.t-b.t),taken:new Date().toISOString(),live:true};
+}
+function loadSnap(){
+  const M=window.METAR_SNAP,t0=Date.parse(M.t0),stations={};
+  for(const [id,v] of Object.entries(M.st))stations[id]={lat:v[0],lon:v[1],name:v[2]};
+  const num=v=>v===""?null:+v;
+  const obs=M.obs.split(";").map(r=>{const f=r.split(",");return {id:f[0],t:t0+f[1]*6e4,s:num(f[2]),g:num(f[3]),T:num(f[4]),p:num(f[5]),pk:num(f[6])}});
+  const lo=obs[0].t,hi=obs[obs.length-1].t+30*6e4;
+  const alerts=window.SNAP.alerts.map((a,i)=>{const pts=a[5]?a[5].split(",").map(Number):null;return {id:"snap-"+i,e:a[0],fips:a[2].split(" "),from:lo,to:Math.max(hi,Date.parse(a[3]+":00Z")),o:a[4],poly:pts?pts.reduce((r,v,k)=>(k%2?r[r.length-1].push(v):r.push([v]),r),[]):null,ends:a[3]}});
+  return {alerts,stations,obs,taken:window.SNAP.taken,live:false};
+}
+
+// ---------- policies (sample) ----------
+function buildPolicies(stations){
+  let s=771208;const rnd=()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const pick=a=>a[Math.floor(rnd()*a.length)];
+  const INS={wind:["Grain elevator","Solar farm","Outdoor event venue","Ranch outbuildings","Billboard network","Marina","Construction site","Orchard"],flood:["Retail strip","Restaurant","Auto dealership","Self storage","Medical office","Warehouse","Marina","Hotel"],freeze:["Cattle ranch","Greenhouse","Vacant commercial building","Water utility pump station","School campus","Feedlot"]};
+  const NAMES="Big Sky,Prairie,Cascade,Summit,Bayline,Coastal,Ridge,Pioneer,Granite,Sunrise,Harbor,Mesa,Frontier,Riverbend,Lone Pine,Crescent".split(",");
+  const out=[];let n=0;
+  for(const [id,st] of Object.entries(stations)){const prod=STNPROD[id];if(!prod)continue;const cnt=1+Math.floor(rnd()*3);
+    for(let k=0;k<cnt;k++){const d=3+rnd()*22,a=rnd()*Math.PI*2;const lat=st.lat+Math.sin(a)*d/111,lon=st.lon+Math.cos(a)*d/(111*Math.cos(st.lat*Math.PI/180));
+      n++;const limit=pick([10000,25000,50000,75000,100000,150000,250000]);
+      out.push({id:"PAR-"+(4100+n*3),ins:pick(NAMES)+" "+pick(INS[prod]),prod,lat:+lat.toFixed(4),lon:+lon.toFixed(4),limit})}}
+  return out;
+}
+
+// ---------- state ----------
+let D,POL=[],STN={},ALERTS=[],OBS=[],T0=0,T1=0,cur=0,idx=0,timer=null,feedRows=[];
+const C={metar:0,alerts:0,parsed:0,dlq:0,joined:0,trig:0};
+const FLOW=[["src","METAR source","wx.metar.raw","Polls aviationweather.gov every minute","metar"],["src","NWS alerts source","wx.alerts.raw","Polls api.weather.gov CAP feed","alerts"],["","Parse and validate","wx.metar.clean","Decodes wind, gust, PK WND, temp, precip. Bad rows to wx.dlq","parsed"],["","Geo-index","policy.station.map","Nearest station within 50 km; alert county or polygon to policy","geo"],["","Windowed join","policy.conditions","60 min window, 10 min watermark, keyed by policy","joined"],["","Trigger rules","parametric.triggers","Both sources must agree. Payout tier from the reading","trig"]];
+$("#flow").innerHTML=FLOW.map((f,i)=>`<div class="stg ${f[0]}" id="f${i}"><b>${f[1]}</b><code>${f[2]}</code><p>${f[3]}</p><span class="n" id="fn${i}">0</span></div>`).join("");
+const flash=(i,cls="flash",ms=380)=>{const el=$("#f"+i);if(!el)return;el.classList.add(cls);setTimeout(()=>el.classList.remove(cls),ms)};
+
+function resetState(){
+  for(const s of Object.values(STN)){s.last=null;s.peak=0;s.rain=[];s.rain6=0;s.coldRun=0;s.cold2=null;s.minT=null}
+  for(const p of POL){p.state="C";p.val=null;p.tier=0;p.pay=0;p.ev=null;p.firedAt=null;p.armedBy=null}
+  Object.keys(C).forEach(k=>{if(k!=="geo")C[k]=k==="alerts"?ALERTS.length:0});idx=0;feedRows=[];$("#log").innerHTML="";
+}
+function alertFor(p,t){return p.alerts.find(a=>PROD[p.prod].alert(a.e)&&t>=a.from-30*6e4&&t<=a.to)}
+function step(toT,quiet){
+  while(idx<OBS.length&&OBS[idx].t<=toT){
+    const o=OBS[idx++];const s=STN[o.id];C.metar++;if(!quiet)flash(0);
+    if(o.s==null&&o.T==null){C.dlq++;continue}
+    C.parsed++;if(!quiet)flash(2);
+    s.last=o;s.peak=Math.max(s.peak,o.g||0,o.pk||0);
+    s.rain.push([o.t,o.p||0]);s.rain=s.rain.filter(r=>r[0]>o.t-6*36e5);s.rain6=s.rain.reduce((a,r)=>a+r[1],0);
+    if(o.T!=null){s.coldRun=o.T<=-15?s.coldRun+1:0;s.minT=s.minT==null?o.T:Math.min(s.minT,o.T);s.cold2=s.coldRun>=2?o.T:null}
+    for(const p of s.pols){
+      const pr=PROD[p.prod],v=pr.metric(o,s),tier=pr.tier(v),al=alertFor(p,o.t);
+      if(al||tier){C.joined++;if(!quiet){flash(3);flash(4)}}
+      if(p.state==="T"){if(tier>p.tier&&al){p.tier=tier;p.pay=p.limit*tier;p.val=v;p.ev=evidence(p,o,s,al,v,tier)}continue}
+      if(tier&&al){p.state="T";p.tier=tier;p.pay=p.limit*tier;p.val=v;p.firedAt=o.t;p.ev=evidence(p,o,s,al,v,tier);C.trig++;
+        if(!quiet){flash(5,"hit",900);pulse(p)}feed(p,o,s,al,v,"fire")}
+      else if(tier||al){const by=tier?"station":"alert";if(p.state!=="A"||p.armedBy!==by){const was=p.state;p.state="A";p.armedBy=by;p.val=v;if(was==="C")feed(p,o,s,al,v,"arm")}}
+    }
+  }
+  cur=toT;
+}
+function evidence(p,o,s,al,v,tier){
+  return {event:"parametric.trigger",policy:p.id,product:PROD[p.prod].name,insured_point:[p.lon,p.lat],county_fips:p.county?p.county.id:null,
+    station:{id:o.id,name:s.name,distance_km:+p.dist.toFixed(1),obs_time:new Date(o.t).toISOString().slice(0,16)+"Z",reading:p.prod==="wind"?{peak_gust_kt:v,wind_kt:o.s,gust_kt:o.g,pk_wnd_kt:o.pk}:p.prod==="flood"?{rain_6h_in:+(+v).toFixed(2)}:{temp_c:v}},
+    nws_alert:{event:al.e,office:al.o,match:al.poly&&d3.geoContains({type:"Polygon",coordinates:[al.poly]},[p.lon,p.lat])?"inside warning polygon":"county "+(p.county?p.county.id:"")},
+    tier:tier*100+"%",limit_usd:p.limit,payout_usd:p.limit*tier,routed_to:["claims.payout.api","policyholder.notify","evidence.store"]};
+}
+function feed(p,o,s,al,v,kind){
+  const pr=PROD[p.prod];const li=document.createElement("li");
+  const reading=v==null?"no reading past threshold":p.prod==="wind"?`gust ${v} kt`:p.prod==="flood"?`${(+v).toFixed(2)} in rain, 6 h`:`${v} °C`;
+  li.innerHTML=`<span class="t">${fmtZ(new Date(o.t))}</span>${kind==="fire"?`<b class="fire">Trigger fired</b>`:`<b class="arm">Armed</b>`} <span class="chip" style="background:${pr.col}">${pr.name}</span>${esc(p.id)} ${esc(p.ins)}<br>${esc(o.id)} ${esc(reading)}${al?` + ${esc(al.e)} (${esc(al.o)})`:", no matching NWS alert yet"}${kind==="fire"?` → <b>${usd(p.limit*p.tier)}</b> to claims`:p.armedBy==="alert"?", waiting on station":", waiting on NWS"}`;
+  li.dataset.id=p.id;li.style.cursor="pointer";
+  $("#log").prepend(li);
+}
+$("#log").onclick=e=>{const li=e.target.closest("li[data-id]");if(li)openCard(POL.find(p=>p.id===li.dataset.id))};
+
+function pulse(p){const xy=proj([p.lon,p.lat]);if(!xy)return;for(let i=0;i<2;i++){const c=gPulse.append("circle").attr("cx",xy[0]).attr("cy",xy[1]).attr("r",3/K).attr("fill","none").attr("stroke","#e8452c").attr("stroke-width",2.5).attr("vector-effect","non-scaling-stroke");c.transition().delay(i*300).duration(1500).ease(d3.easeCubicOut).attr("r",34/K).attr("stroke-opacity",0).remove()}}
+
+function render(){
+  const d=new Date(cur);$("#clock").firstChild.nodeValue=fmtL(d)+" ";$("#clockz").textContent=fmtZ(d)+" · "+d.toLocaleDateString([], {month:"short",day:"numeric"});
+  $("#scrub").value=Math.round((cur-T0)/(T1-T0)*1000);
+  gStn.selectAll("rect").attr("fill",s=>s.last?heat(Math.max(s.last.g||0,s.last.pk||0,s.last.s||0)):"#3a4c8f");
+  gPol.selectAll("circle").attr("stroke",p=>p.state==="T"?"#e8452c":p.state==="A"?"#f7e463":"#9aa6d1").attr("fill",p=>p.state==="T"?"#e8452c":"#0b1433");
+  const trig=POL.filter(p=>p.state==="T"),arm=POL.filter(p=>p.state==="A"),pay=trig.reduce((a,p)=>a+p.pay,0);
+  $("#k1").textContent=trig.length;$("#k2").textContent=usdk(pay);$("#k3").textContent=arm.length;$("#k4").textContent=C.joined.toLocaleString();
+  [C.metar,C.alerts,C.parsed,C.geo,C.joined,C.trig].forEach((n,i)=>$("#fn"+i).textContent=(n||0).toLocaleString());
+  $("#fn2").innerHTML=C.parsed.toLocaleString()+`<small style="font:500 12px 'Red Hat Text';color:var(--mute)"> · ${C.dlq} to DLQ</small>`;
+  table();
+}
+let FILT="all";
+$("#filt").innerHTML=[["all","All"],["T","Triggered"],["A","Armed"],["wind","Wind"],["flood","Flood"],["freeze","Freeze"]].map(f=>`<button data-f="${f[0]}" class="${f[0]==="all"?"on":""}">${f[1]}</button>`).join("");
+$("#filt").onclick=e=>{const b=e.target.closest("button");if(!b)return;FILT=b.dataset.f;[...$("#filt").children].forEach(x=>x.classList.toggle("on",x===b));table()};
+function table(){
+  const rank={T:0,A:1,C:2};
+  const rows=POL.filter(p=>FILT==="all"||p.state===FILT||p.prod===FILT).sort((a,b)=>rank[a.state]-rank[b.state]||b.pay-a.pay||b.limit-a.limit).slice(0,40);
+  $("#tbl tbody").innerHTML=rows.map(p=>{const s=STN[p.stn],pr=PROD[p.prod],al=alertFor(p,cur);
+    const peak=p.prod==="wind"?(s.peak?s.peak+" kt":"--"):p.prod==="flood"?s.rain6.toFixed(2)+" in":(s.minT!=null?s.minT+" °C":"--");
+    return `<tr class="pick" data-id="${esc(p.id)}"><td><b>${esc(p.id)}</b><br><span style="color:var(--mute);font-size:12.5px">${esc(p.ins)}</span></td><td><span class="chip" style="background:${pr.col}">${pr.name}</span><span style="font-size:12.5px;color:var(--mute)">limit ${usdk(p.limit)}</span></td><td>${esc(p.stn)}<br><span style="color:var(--mute);font-size:12.5px">${p.dist.toFixed(0)} km</span></td><td class="num">${peak}</td><td>${al?esc(al.e):`<span style="color:var(--mute)">None in force</span>`}</td><td><span class="st ${p.state}">${p.state==="T"?"Triggered "+p.tier*100+"%":p.state==="A"?"Armed ("+p.armedBy+")":"Clear"}</span></td><td class="num">${p.pay?usd(p.pay):"--"}</td></tr>`}).join("")||`<tr><td colspan="7">No policies match this filter yet.</td></tr>`;
+}
+$("#tbl tbody").onclick=e=>{const r=e.target.closest("tr[data-id]");if(!r)return;openCard(POL.find(p=>p.id===r.dataset.id));$("#map").scrollIntoView({behavior:"smooth",block:"center"})};
+
+function openCard(p){
+  const s=STN[p.stn],pr=PROD[p.prod],al=alertFor(p,cur);const c=$("#card");c.style.display="block";
+  const sv=p.prod==="wind"?s.peak:p.prod==="flood"?s.rain6:s.cold2;const sOK=!!pr.tier(sv);
+  c.innerHTML=`<button class="x">Close</button><h3>${esc(p.ins)}</h3><div style="color:var(--mute)">${esc(p.id)} · ${pr.name} parametric · limit ${usd(p.limit)}</div>
+  <p style="margin:8px 0 0">${esc(pr.desc)}.</p>
+  <ul class="cond"><li>${sOK?"✓":"○"} Station ${esc(p.stn)} (${esc(s.name)}, ${p.dist.toFixed(1)} km): ${p.prod==="wind"?(s.peak||0)+" kt peak":p.prod==="flood"?s.rain6.toFixed(2)+" in in 6 h":(s.minT!=null?s.minT+" °C low":"no reading")}</li>
+  <li>${al?"✓":"○"} NWS: ${al?esc(al.e)+", "+esc(al.o):"no matching alert covers "+(p.county?esc(p.county.properties.name)+" County, "+ST[p.county.id.slice(0,2)]:"this point")}</li></ul>
+  ${p.ev?`<pre>${esc(JSON.stringify(p.ev,null,2))}</pre>`:`<p style="color:var(--mute);margin-top:8px">${p.state==="A"?"One condition met. Held for review, no automatic payout.":"No trigger conditions met yet."}</p>`}`;
+  c.querySelector(".x").onclick=hideCard;zoomTo(p.lon,p.lat,14);
+}
+function hideCard(){$("#card").style.display="none"}
+
+function play(){
+  if(timer){clearInterval(timer);timer=null;$("#play").textContent="Play";return}
+  if(cur>=T1){resetState();cur=T0}
+  $("#play").textContent="Pause";
+  const stepMs=matchMedia("(prefers-reduced-motion: reduce)").matches?20*6e4:2*6e4;
+  timer=setInterval(()=>{step(Math.min(T1,cur+stepMs));render();if(cur>=T1){clearInterval(timer);timer=null;$("#play").textContent="Replay";finale()}},110);
+}
+$("#play").onclick=play;
+$("#scrub").oninput=e=>{if(timer){clearInterval(timer);timer=null;$("#play").textContent="Play"}const t=T0+(T1-T0)*e.target.value/1000;if(t<cur){resetState();cur=T0}step(t,true);render()};
+function finale(){
+  const trig=POL.filter(p=>p.state==="T"),pay=trig.reduce((a,p)=>a+p.pay,0),arm=POL.filter(p=>p.state==="A");
+  $("#headline").textContent=trig.length?`${trig.length} parametric ${trig.length===1?"trigger":"triggers"} fired, ${usdk(pay)} in payouts queued`:"No parametric triggers fired in this window";
+  $("#subline").textContent=`${C.metar.toLocaleString()} METAR observations from ${Object.keys(STN).length} stations joined with ${ALERTS.length} NWS alerts across ${POL.length} sample policies. ${arm.length} more are armed on one source and held for review.`;
+}
+
+(async()=>{
+  try{D=await loadLive()}catch(e){D=loadSnap()}
+  STN=D.stations;ALERTS=D.alerts;ALERTS.forEach(a=>{if(a.poly&&d3.geoArea({type:"Polygon",coordinates:[a.poly]})>2*Math.PI)a.poly=a.poly.slice().reverse()});OBS=D.obs.filter(o=>STN[o.id]);
+  for(const [id,s] of Object.entries(STN)){s.id=id;s.xy=proj([s.lon,s.lat]);s.pols=[]}
+  POL=buildPolicies(STN);
+  for(const p of POL){let best=null,bd=1e9;for(const s of Object.values(STN)){const d=km(p.lon,p.lat,s.lon,s.lat);if(d<bd){bd=d;best=s}}
+    p.stn=best.id;p.dist=bd;if(bd<=50)best.pols.push(p);p.county=countyOf(p.lon,p.lat);p.xy=proj([p.lon,p.lat]);
+    p.alerts=ALERTS.filter(a=>(a.poly&&d3.geoContains({type:"Polygon",coordinates:[a.poly]},[p.lon,p.lat]))||(p.county&&a.fips.includes(p.county.id)));}
+  C.geo=POL.filter(p=>p.alerts.length).length;
+  const cw=new Map();ALERTS.forEach(a=>a.fips.forEach(f=>cw.set(f,(cw.get(f)||0)+1)));
+  gC.selectAll("path").attr("fill",c=>cw.has(c.id)?"rgba(79,193,198,.22)":"transparent").on("mousemove",(e,c)=>{const al=ALERTS.filter(a=>a.fips.includes(c.id));if(!al.length)return hideTip();showTip(e,`<b>${esc(c.properties.name)}, ${ST[c.id.slice(0,2)]||""}</b><br>${[...new Set(al.map(a=>a.e))].map(esc).join("<br>")}`)}).on("mouseleave",hideTip);
+  gPoly.selectAll("path").data(ALERTS.filter(a=>a.poly)).join("path").attr("d",a=>path({type:"Polygon",coordinates:[a.poly]})).attr("fill","rgba(91,140,255,.35)").attr("stroke","#5b8cff").attr("stroke-width",1.2).attr("vector-effect","non-scaling-stroke");
+  gLink.selectAll("line").data(POL.filter(p=>p.xy&&STN[p.stn].xy)).join("line").attr("x1",p=>p.xy[0]).attr("y1",p=>p.xy[1]).attr("x2",p=>STN[p.stn].xy[0]).attr("y2",p=>STN[p.stn].xy[1]).attr("stroke","#4fc1c6").attr("stroke-opacity",.45);
+  gStn.selectAll("rect").data(Object.values(STN).filter(s=>s.xy)).join("rect").attr("stroke","#0b1433")
+    .on("mousemove",(e,s)=>{const o=s.last;showTip(e,`<b>${esc(s.id)}</b> ${esc(s.name)}<br>${o?`${fmtZ(new Date(o.t))}: wind ${o.s??"--"} kt${o.g?", gust "+o.g:""}${o.pk?", peak "+o.pk:""}, ${o.T??"--"} °C`:"no report yet"}<br>${s.pols.length} policies keyed here`)}).on("mouseleave",hideTip);
+  gPol.selectAll("circle").data(POL.filter(p=>p.xy)).join("circle").attr("cx",p=>p.xy[0]).attr("cy",p=>p.xy[1]).style("cursor","pointer")
+    .on("mousemove",(e,p)=>showTip(e,`<b>${esc(p.id)}</b> ${esc(p.ins)}<br>${PROD[p.prod].name} · limit ${usdk(p.limit)} · ${p.state==="T"?"Triggered":p.state==="A"?"Armed":"Clear"}`)).on("mouseleave",hideTip).on("click",(e,p)=>openCard(p));
+  rescale();
+  T0=OBS[0].t;T1=OBS[OBS.length-1].t;resetState();cur=T0;
+  const when=new Date(D.taken).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+  $("#mode").classList.toggle("live",D.live);$("#modetxt").textContent=(D.live?"Live feeds · ":"Snapshot · ")+when;
+  render();
+  if(/[?&]replay/.test(location.search)){play();if(location.hostname==="app.condense.io"){const a=$("#altview");a.textContent="Back to live view";a.href=location.pathname;a.hidden=false}return}
+  play();
+  if(await pullCondense())setInterval(pullCondense,15000);
+})();
+
+// ---------- live mode: read decisions from the Condense pipeline ----------
+const CONDENSE_FEED=location.hostname==="app.condense.io"?location.pathname.replace(/\/(index\.html)?$/,"")+"/feed":"https://app.condense.io/43b4e317-cba4-4740-8e48-48129f09eca3/feed";
+const seenEv=new Set();let liveOn=false;
+async function pullCondense(){
+  try{const c=new AbortController();const t=setTimeout(()=>c.abort(),8000);
+    const r=await fetch(CONDENSE_FEED,{signal:c.signal});clearTimeout(t);if(!r.ok)throw new Error(r.status);
+    applyCondense(await r.json());return true}catch(e){return false}
+}
+function applyCondense(j){
+  if(!liveOn){liveOn=true;if(timer){clearInterval(timer);timer=null}
+    $("#play").textContent="Live";$("#play").disabled=true;$("#scrub").disabled=true;$("#log").innerHTML="";
+    $(".feed h3 small").textContent="parametric.triggers · live from Condense";$("#altview").hidden=false}
+  const byId=new Map(POL.map(p=>[p.id,p]));
+  for(const q of j.policies||[]){const p=byId.get(q.id);if(!p)continue;
+    p.state=q.state==="triggered"?"T":q.state==="armed"?"A":"C";p.tier=q.tier||0;p.pay=p.limit*p.tier}
+  const evs=(j.events||[]).slice().reverse();
+  for(const ev of evs){const k=ev.policy+"|"+ev.type+"|"+ev.decided_at;if(seenEv.has(k))continue;seenEv.add(k);
+    const p=byId.get(ev.policy);if(!p)continue;
+    if(ev.type==="parametric.trigger"){p.ev=ev;p.firedAt=Date.parse(ev.decided_at);pulse(p)}
+    else p.armedBy=ev.waiting_on==="nws_alert"?"station":"alert";
+    liveFeed(p,ev)}
+  const S=j.stats||{},trig=POL.filter(p=>p.state==="T"),arm=POL.filter(p=>p.state==="A"),pay=trig.reduce((a,p)=>a+p.pay,0);
+  cur=Date.now();const d=new Date(cur);$("#clock").firstChild.nodeValue=fmtL(d)+" ";$("#clockz").textContent="live · "+fmtZ(d);
+  gPol.selectAll("circle").attr("stroke",p=>p.state==="T"?"#e8452c":p.state==="A"?"#f7e463":"#9aa6d1").attr("fill",p=>p.state==="T"?"#e8452c":"#0b1433");
+  $("#k1").textContent=trig.length;$("#k2").textContent=usdk(pay);$("#k3").textContent=arm.length;$("#k4").textContent=(S.joined||0).toLocaleString();
+  [S.metar,S.alerts,S.metar,C.geo,S.joined,S.triggers].forEach((n,i)=>$("#fn"+i).textContent=(n||0).toLocaleString());
+  $("#fn2").innerHTML=(S.metar||0).toLocaleString()+`<small style="font:500 12px 'Red Hat Text';color:var(--mute)"> · ${S.dlq||0} to DLQ</small>`;
+  $("#mode").classList.add("live");$("#modetxt").textContent="Live from Condense · "+d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+  $("#headline").textContent=trig.length?`${trig.length} parametric ${trig.length===1?"trigger":"triggers"} fired live in Condense, ${usdk(pay)} in payouts queued`:"Watching live: no parametric triggers have fired yet";
+  $("#subline").textContent=`Decisions streamed from the parametric.triggers topic of a running Condense pipeline: ${(S.metar||0).toLocaleString()} METAR readings and ${(S.alerts||0).toLocaleString()} NWS alerts joined since ${S.started?new Date(S.started).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"start"}. ${arm.length} policies are armed on one source and held for review. Refreshes every 15 seconds.`;
+  table();
+}
+function liveFeed(p,ev){
+  const pr=PROD[p.prod],st=ev.station||{},al=ev.nws_alert,fire=ev.type==="parametric.trigger";
+  const v=st.metric,reading=v==null?"no reading past threshold":p.prod==="wind"?`gust ${v} kt`:p.prod==="flood"?`${(+v).toFixed(2)} in rain, 6 h`:`${v} °C`;
+  const li=document.createElement("li");
+  li.innerHTML=`<span class="t">${fmtZ(new Date(ev.decided_at))}</span>${fire?`<b class="fire">Trigger fired</b>`:`<b class="arm">Armed</b>`} <span class="chip" style="background:${pr.col}">${pr.name}</span>${esc(p.id)} ${esc(p.ins)}<br>${esc(st.id||"")} ${esc(reading)}${al?` + ${esc(al.event)} (${esc((al.office||"").replace("NWS ",""))})`:", no matching NWS alert yet"}${fire?` → <b>${usd(ev.payout_usd)}</b> to claims`:ev.waiting_on==="nws_alert"?", waiting on NWS":", waiting on station"}`;
+  li.dataset.id=p.id;li.style.cursor="pointer";$("#log").prepend(li);
+}
+}
+</script>
+</body>
+</html>
