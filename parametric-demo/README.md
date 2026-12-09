@@ -1,5 +1,9 @@
 # Condense parametric trigger demo
 
+**Live demo:** https://app.condense.io/43b4e317-cba4-4740-8e48-48129f09eca3/ (add `?replay` for the recorded storm)
+
+**Full build record:** [docs/HOW-WE-BUILT-IT.md](docs/HOW-WE-BUILT-IT.md)
+
 A real-time parametric insurance pipeline that runs on Zeliot Condense. It joins live METAR weather station readings with NWS alerts on location and time, checks a sample policy book, and publishes payout decisions with full evidence.
 
 ## Apps
