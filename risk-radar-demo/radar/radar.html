@@ -190,7 +190,7 @@ const HCOL={flood:"#5b8cff",wind:"#4fc1c6",winter:"#c9d3ff",fire:"#ff8a3d",quake
 const kind=e=>/Fire|Red Flag/.test(e)?"fire":/Flood|Surge|Hurricane|Tropical/.test(e)?"flood":/Wind|Tornado|Thunder/.test(e)?"wind":/Winter|Ice|Blizzard|Freez|Cold|Snow/.test(e)?"winter":/Surf|Beach|Rip/.test(e)?"coast":"other";
 const heat=d3.scaleLinear().domain([0,33,66,100]).range(["#3b4fd8","#4fc1c6","#f7e463","#e8452c"]).clamp(true);
 const SRC=[["nws","NWS alerts","api.weather.gov, CAP"],["fire","Wildfire incidents","NIFC WFIGS"],["quake","Earthquakes","USGS real-time feed"],["fema","Flood zones","FEMA NFHL"]];
-const STG=[["Ingest","wx.alerts.raw + hz.events.raw"],["Geo-enrich","join policy locations"],["Score","risk model v1"],["Route","risk.exposures"]];
+const STG=[["Ingest","alerts, quakes, fires topics"],["Geo-enrich","join policy locations"],["Score","risk model v1"],["Route","risk.exposures"]];
 const SNK=[["uw","Underwriting","hold new binds"],["claims","Claims","pre-stage adjusters"],["notify","Policyholder alerts","SMS and email"],["cat","Cat desk","reinsurance exposure"]];
 $("#srcs").innerHTML=SRC.map(s=>`<div class="node" id="s-${s[0]}">${s[1]}<small>${s[2]}</small></div>`).join("");
 $("#stages").innerHTML=STG.map((s,i)=>`<div class="stage" id="g${i}"><b>${s[0]}</b><code>${s[1]}</code><span class="n" id="gn${i}">0</span></div>`).join("");

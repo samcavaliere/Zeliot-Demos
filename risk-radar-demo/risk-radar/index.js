@@ -7,7 +7,8 @@ const { kafkaConfig, env, first } = require("./kafka");
 const PORT_BOOK = require("./portfolio.json");
 
 const ALERT_TOPIC = env("ALERT_TOPIC", "wx.alerts.raw");
-const HAZARD_TOPIC = env("HAZARD_TOPIC", "hz.events.raw");
+const QUAKE_TOPIC = env("QUAKE_TOPIC", "hz.quakes.raw");
+const FIRE_TOPIC = env("FIRE_TOPIC", "hz.fires.raw");
 const OUTPUT_TOPIC = first(["OUTPUT_TOPIC", "PUBLISH_TOPIC"], "risk.exposures");
 const DLQ_TOPIC = env("DLQ_TOPIC", "risk.dlq");
 const HTTP_PORT = +env("HTTP_PORT", "8080");
@@ -111,7 +112,7 @@ http.createServer((req, res) => {
 
 (async () => {
   await producer.connect(); await consumer.connect();
-  const inTopics = first(["INPUT_TOPICS", "SUBSCRIBE_TOPIC", "INPUT_TOPIC"], `${ALERT_TOPIC},${HAZARD_TOPIC}`).split(",").map(s => s.trim()).filter(Boolean);
+  const inTopics = first(["INPUT_TOPICS", "SUBSCRIBE_TOPIC", "INPUT_TOPIC"], `${ALERT_TOPIC},${QUAKE_TOPIC},${FIRE_TOPIC}`).split(",").map(s => s.trim()).filter(Boolean);
   console.log("subscribing to", inTopics.join(","), "publishing to", OUTPUT_TOPIC);
   await consumer.subscribe({ topics: inTopics, fromBeginning: env("FROM_BEGINNING", "true") === "true" });
   await consumer.run({ eachBatch: async ({ batch }) => {
