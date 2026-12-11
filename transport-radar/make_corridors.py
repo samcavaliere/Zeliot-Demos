@@ -96,5 +96,6 @@ for cid, name, km, pts, apts, routes in C:
     out.append({"id": cid, "name": name, "buffer_km": km, "centerline": [[a, b] for a, b in pts],
                 "boundary": boundary, "airports": apts.split(), "amtrak_routes": routes, "county_fips": fips})
     print(f"{cid:12} {len(fips):4} counties  {len(apts.split()):2} airports")
-json.dump({"version": 1, "note": "Corridor centerlines follow the named interstates through major cities. A point is in a corridor when it is within buffer_km of the centerline (Texas Triangle: also anywhere inside the triangle; Chicago hub: within 80 km of the center).", "corridors": out}, open(os.path.join(here, "corridors.json"), "w"), separators=(",", ":"))
+AP = json.load(open(os.path.join(here, "airports.json")))
+json.dump({"version": 1, "airports": {k: {"lon": v[0], "lat": v[1], "name": v[2]} for k, v in sorted(AP.items())}, "note": "Corridor centerlines follow the named interstates through major cities. A point is in a corridor when it is within buffer_km of the centerline (Texas Triangle: also anywhere inside the triangle; Chicago hub: within 80 km of the center).", "corridors": out}, open(os.path.join(here, "corridors.json"), "w"), separators=(",", ":"))
 print(os.path.getsize(os.path.join(here, "corridors.json")), "bytes")
