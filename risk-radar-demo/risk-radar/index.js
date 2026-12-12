@@ -24,6 +24,14 @@ const alerts = new Map(), quakes = new Map(), fires = new Map();
 const last = new Map(); // policy id -> last published score|route
 const stats = { alerts_in: 0, hazards_in: 0, dlq: 0, exposures_out: 0, scored_runs: 0, started: new Date().toISOString(), last_scored: null };
 let summary = { flagged: 0, tiv_musd: 0, top: [] };
+// Component health for the status panel: last event seen from each source connector, and the Kafka link.
+const health = { sources: { nws: { n: 0, last: null }, usgs: { n: 0, last: null }, nifc: { n: 0, last: null } },
+  kafka: { state: "connecting", since: new Date().toISOString(), error: null }, replay_done: false, errors: 0, last_error: null };
+const setKafka = (state, error) => { if (health.kafka.state !== state) health.kafka.since = new Date().toISOString(); health.kafka.state = state; if (error) health.kafka.error = String(error).slice(0, 200); };
+const noteError = (where, e) => { health.errors++; health.last_error = `${new Date().toISOString()} ${where}: ${(e && e.message) || e}`.slice(0, 300); console.error(where, e); };
+// Replay window per topic on start. Older history can't change the current picture, and replaying all of it
+// on every restart is slow and memory hungry.
+const REPLAY_DAYS = { alerts: +env("ALERT_REPLAY_DAYS", "4"), quakes: +env("QUAKE_REPLAY_DAYS", "8"), fires: +env("FIRE_REPLAY_DAYS", "30") };
 
 const km = (a, b, c, d) => { const r = Math.PI / 180, x = (c - a) * r * Math.cos((b + d) / 2 * r), y = (d - b) * r; return Math.sqrt(x * x + y * y) * 6371; };
 const inPoly = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; };
@@ -65,6 +73,9 @@ let timer = null;
 const schedule = () => { if (!timer) timer = setTimeout(run, 3000); };
 async function run() {
   timer = null;
+  try { await scoreAndPublish(); } catch (e) { noteError("scoring", e); }
+}
+async function scoreAndPublish() {
   const res = scoreAll(), out = [];
   for (const r of res) {
     const fp = `${r.score}|${r.route.join(",")}`, prev = last.get(r.p.id);
@@ -84,49 +95,77 @@ async function run() {
 
 function onAlert(a) {
   if (!a.id || !a.event || !a.ends || !Array.isArray(a.county_fips)) { stats.dlq++; return { dlq: "alert missing id, event, end time or counties" }; }
-  if (a.message_type === "Cancel") alerts.delete(a.id); else alerts.set(a.id, a);
+  if (a.message_type === "Cancel") alerts.delete(a.id);
+  else if (Date.parse(a.ends) >= Date.now()) alerts.set(a.id, { id: a.id, event: a.event, office: a.office, ends: a.ends, county_fips: a.county_fips, polygon: a.polygon || null });
 }
 function onHazard(h) {
-  if (h.source === "usgs" && h.mag != null && h.lon != null) quakes.set(h.id, h);
-  else if (h.source === "nifc" && h.lon != null) fires.set(h.id, h);
+  if (h.source === "usgs" && h.mag != null && h.lon != null) quakes.set(h.id, { id: h.id, mag: h.mag, place: h.place, time: h.time, lon: h.lon, lat: h.lat });
+  else if (h.source === "nifc" && h.lon != null) fires.set(h.id, { id: h.id, name: h.name, acres: h.acres, contained_pct: h.contained_pct, state: h.state, discovered: h.discovered, lon: h.lon, lat: h.lat });
   else { stats.dlq++; return { dlq: "unknown hazard record" }; }
+}
+
+function statusNow() {
+  const m = process.memoryUsage();
+  return { ok: health.kafka.state === "running", now: new Date().toISOString(), started: stats.started, uptime_s: Math.round(process.uptime()),
+    kafka: health.kafka, replay_done: health.replay_done, sources: health.sources, last_scored: stats.last_scored,
+    memory_mb: Math.round(m.rss / 1048576), heap_mb: Math.round(m.heapUsed / 1048576), errors: health.errors, last_error: health.last_error,
+    counts: { alerts: alerts.size, quakes: quakes.size, fires: fires.size } };
 }
 
 // Page + feed. The page reads /feed every minute when it is served from Condense.
 let page = null; try { page = fs.readFileSync(__dirname + "/radar.html.gz"); } catch { console.log("no radar.html.gz, feed only"); }
+let statusPage = null; try { statusPage = fs.readFileSync(__dirname + "/status.html.gz"); } catch {}
 http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   const path = req.url.split("?")[0];
+  if (statusPage && path.includes("/status")) { res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("Content-Encoding", "gzip"); res.setHeader("Cache-Control", "no-cache"); return res.end(statusPage); }
   if (page && !path.includes("/feed") && !path.includes("/health")) {
     res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("Content-Encoding", "gzip"); res.setHeader("Cache-Control", "no-cache");
     return res.end(page);
   }
   res.setHeader("Content-Type", "application/json");
-  if (path.includes("/health")) return res.end('{"ok":true}');
+  if (path.includes("/health")) return res.end(JSON.stringify(statusNow()));
   prune();
-  res.end(JSON.stringify({ taken: stats.last_scored || new Date().toISOString(), stats, summary,
+  res.end(JSON.stringify({ taken: stats.last_scored || new Date().toISOString(), stats, summary, health: statusNow(),
     alerts: [...alerts.values()].map(a => ({ e: a.event, fips: a.county_fips, ends: (a.ends || "").slice(0, 16), o: (a.office || "").replace("NWS ", ""), poly: a.polygon })),
     fires: activeFires().map(f => ({ lon: f.lon, lat: f.lat, name: f.name, acres: f.acres, pc: f.contained_pct, st: f.state, d: (f.discovered || "").slice(0, 10) })),
     quakes: activeQuakes().map(q => ({ lon: q.lon, lat: q.lat, mag: q.mag, place: q.place, t: q.time.slice(0, 16) })) }));
 }).listen(HTTP_PORT, () => console.log(`radar on :${HTTP_PORT}`));
 
+consumer.on(consumer.events.CRASH, e => { setKafka("error", e.payload && e.payload.error); noteError("kafka consumer crash", e.payload && e.payload.error); });
+consumer.on(consumer.events.DISCONNECT, () => setKafka("disconnected"));
+consumer.on(consumer.events.GROUP_JOIN, () => setKafka("running"));
+process.on("unhandledRejection", e => noteError("unhandled", e));
+
 (async () => {
-  await producer.connect(); await consumer.connect();
+  await producer.connect(); await consumer.connect(); setKafka("joining");
   const inTopics = first(["INPUT_TOPICS", "SUBSCRIBE_TOPIC", "INPUT_TOPIC"], `${ALERT_TOPIC},${QUAKE_TOPIC},${FIRE_TOPIC}`).split(",").map(s => s.trim()).filter(Boolean);
   console.log("subscribing to", inTopics.join(","), "publishing to", OUTPUT_TOPIC);
-  await consumer.subscribe({ topics: inTopics, fromBeginning: env("FROM_BEGINNING", "true") === "true" });
+  // Start each topic at the beginning of its replay window instead of the start of retention.
+  const admin = kafka.admin(); const seeks = [];
+  try {
+    await admin.connect();
+    const days = t => t === ALERT_TOPIC ? REPLAY_DAYS.alerts : t === QUAKE_TOPIC ? REPLAY_DAYS.quakes : t === FIRE_TOPIC ? REPLAY_DAYS.fires : 7;
+    for (const t of inTopics) for (const o of await admin.fetchTopicOffsetsByTimestamp(t, Date.now() - days(t) * 864e5)) if (+o.offset >= 0) seeks.push({ topic: t, partition: o.partition, offset: o.offset });
+    console.log("replay start offsets", JSON.stringify(seeks));
+  } catch (e) { noteError("offset lookup, replaying from the beginning", e); }
+  finally { await admin.disconnect().catch(() => {}); }
+  await consumer.subscribe({ topics: inTopics, fromBeginning: true });
   await consumer.run({ eachBatch: async ({ batch }) => {
     const dlq = [];
     for (const m of batch.messages) {
       let v, r; try { v = JSON.parse(m.value.toString()); } catch { stats.dlq++; dlq.push({ value: JSON.stringify({ reason: "unparseable", topic: batch.topic }) }); continue; }
+      const src = health.sources[v.source]; if (src) { src.n++; const ts = new Date(+m.timestamp || Date.now()).toISOString(); if (!src.last || ts > src.last) src.last = ts; }
       if (v.source === "nws") { stats.alerts_in++; r = onAlert(v); }
       else if (v.source === "usgs" || v.source === "nifc") { stats.hazards_in++; r = onHazard(v); }
       else { stats.dlq++; r = { dlq: "unknown source" }; }
       if (r && r.dlq) dlq.push({ value: JSON.stringify({ reason: r.dlq, topic: batch.topic, record: v }) });
     }
     if (dlq.length) await producer.send({ topic: DLQ_TOPIC, messages: dlq });
+    if (!health.replay_done && batch.highWatermark && +batch.lastOffset() >= +batch.highWatermark - 1) health.replay_done = true;
     schedule();
   } });
+  for (const s of seeks) consumer.seek(s);
   setInterval(schedule, 60e3); // re-score every minute so expired alerts drop off
 })().catch(e => { console.error(e); process.exit(1); });
 process.on("SIGTERM", async () => { await consumer.disconnect(); await producer.disconnect(); process.exit(0); });

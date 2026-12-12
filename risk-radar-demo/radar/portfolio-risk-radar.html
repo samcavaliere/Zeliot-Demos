@@ -73,6 +73,7 @@ button.primary{background:var(--c4);border-color:var(--c4)}
 .stage code{font-size:11.5px;color:var(--c2);word-break:break-all}
 .stage .n{display:block;font:800 22px/1.1 "Red Hat Display";margin-top:6px;font-variant-numeric:tabular-nums}
 .stage.flash{border-color:var(--c3);background:#1b2c66}
+.health{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 2px;font-size:12.5px;color:var(--mute)}.health span{display:inline-flex;align-items:center;gap:6px}.health i{width:8px;height:8px;border-radius:50%;background:#3ee07a;display:inline-block}.health i.warn{background:var(--c3)}.health i.bad{background:var(--c4)}
 .track{height:4px;margin-top:10px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
 .track i{position:absolute;top:0;left:-20%;width:20%;height:100%;background:linear-gradient(90deg,transparent,var(--c3),transparent)}
 .track.go i{animation:run .6s linear}
@@ -110,6 +111,7 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:#16245a}
   <div class="ctrl">
     <span class="badge" id="mode"><span class="dot"></span><span id="modetxt">Loading feeds</span></span>
     <a id="altview" href="?replay" style="display:none;color:var(--mute);font-size:13px;margin-left:10px"></a>
+    <a id="statuslink" href="/43b4e317-cba4-4740-8e48-48129f09eca3/status" target="_blank" rel="noopener" style="display:none;color:var(--mute);font-size:13px;margin-left:10px">System status</a>
     <button class="primary" id="replay">Replay stream</button>
     <button id="reset">Reset view</button>
   </div>
@@ -152,6 +154,7 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:#16245a}
       <h3>Condense runtime <small>Kafka-native, deployed in your own cloud</small></h3>
       <div class="stages" id="stages"></div>
       <div class="track" id="track"><i></i></div>
+      <div class="health" id="health" style="display:none"></div>
       <div class="facts"><span>Prebuilt source and sink connectors</span><span>Low-code transforms</span><span>Custom logic from Git</span><span>Data stays in your cloud account</span></div>
     </div>
     <div class="col" id="sinks"></div>
@@ -384,6 +387,17 @@ function replay(){
 }
 $("#replay").onclick=replay;
 
+const AGO=t=>{if(!t)return "no events yet";const s=(Date.now()-Date.parse(t))/1000;return s<90?"just now":s<5400?Math.round(s/60)+" min ago":s<172800?(s/3600).toFixed(1)+" h ago":Math.round(s/86400)+" d ago"};
+function showHealth(H,down){
+  const el=$("#health");if(!el||!ON_CONDENSE||FORCE_SNAP)return;el.style.display="";
+  if(down){el.innerHTML=`<span><i class="bad"></i>Risk Radar transform not answering since ${new Date(down).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}. The map shows the last data it sent.</span>`;return}
+  if(!H||!H.sources){el.innerHTML="";return}
+  const f=(t,w,b)=>{const m=t?(Date.now()-Date.parse(t))/6e4:1e9;return m<w?"":m<b?"warn":"bad"};
+  const S=H.sources,k=H.kafka||{};
+  el.innerHTML=[["NWS Alerts",S.nws.last,45,180],["USGS Earthquakes",S.usgs.last,240,720],["NIFC Wildfires",S.nifc.last,480,1440]].map(([n,t,w,b])=>`<span><i class="${f(t,w,b)}"></i>${n} · ${AGO(t)}</span>`).join("")
+    +`<span><i class="${k.state==="running"?"":k.state==="error"||k.state==="disconnected"?"bad":"warn"}"></i>Kafka · ${k.state||"unknown"}</span>`
+    +`<span><i class="${H.replay_done?"":"warn"}"></i>Risk Radar · ${H.replay_done?"up "+Math.round(H.uptime_s/60)+" min":"catching up"}</span>`;
+}
 function applyData(D){
   counties.forEach(c=>{delete c.w;delete c.al});FIRES.forEach(f=>delete f.hits);QUAKES.forEach(q=>delete q.hits);
   ALERTS=D.al;ALERTS.forEach(a=>{if(a.poly&&d3.geoArea({type:"Polygon",coordinates:[a.poly]})>2*Math.PI)a.poly=a.poly.slice().reverse()});FIRES=D.fi;QUAKES=D.qs;
@@ -395,11 +409,14 @@ function applyData(D){
   $("#headline").textContent=`${money(tiv)} of insured value sits under an active hazard right now`;
   const cs=D.src==="condense"&&CSTATS?` Condense has processed ${(CSTATS.stats.alerts_in+CSTATS.stats.hazards_in).toLocaleString()} events and published ${CSTATS.stats.exposures_out.toLocaleString()} exposure changes since ${new Date(CSTATS.stats.started).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}.`:"";
   $("#subline").textContent=`${ALERTS.length} weather alerts, ${FIRES.length} fire incidents and ${QUAKES.length} earthquakes, checked against ${PORT.length} sample policies and their FEMA flood zones.`+(cs||" Condense streams each event, scores it, and routes the result.");
+  if(D.src==="condense"&&CSTATS)showHealth(CSTATS.health);
+  const sl=$("#statuslink");if(sl)sl.style.display=ON_CONDENSE?"":"none";
+  if(D.warm)$("#modetxt").textContent="Condense is starting up · showing recorded snapshot";
   const alt=$("#altview");if(alt){alt.style.display=ON_CONDENSE?"":"none";alt.textContent=FORCE_SNAP?"Back to live view":"Watch the recorded snapshot";alt.href=FORCE_SNAP?location.pathname:location.pathname+"?replay"}
 }
 async function getData(){
   if(FORCE_SNAP)return {...loadSnap(),src:"snap"};
-  if(ON_CONDENSE){try{return await loadCondense()}catch(e){return {...loadSnap(),src:"snap"}}}
+  if(ON_CONDENSE){try{return await loadCondense()}catch(e){return {...loadSnap(),src:"snap",warm:true}}}
   try{return {...await loadLive(),src:"direct"}}catch(e){return {...loadSnap(),src:"snap"}}
 }
 (async()=>{
@@ -409,7 +426,7 @@ async function getData(){
   $("#kn").textContent=PORT.length;
   const D=await getData();applyData(D);
   replay();
-  if(ON_CONDENSE&&!FORCE_SNAP)setInterval(async()=>{if(timer)return;try{const N=await loadCondense();applyData(N)}catch(e){}},60000);
+  if(ON_CONDENSE&&!FORCE_SNAP){let down=null;setInterval(async()=>{if(timer)return;try{const N=await loadCondense();down=null;applyData(N)}catch(e){if(/warming/.test(e.message||""))return;down=down||Date.now();showHealth(null,down);$("#mode").classList.remove("live");$("#modetxt").textContent="Live feed not answering · retrying every minute"}},60000)}
 })();
 }
 </script>

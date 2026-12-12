@@ -29,7 +29,9 @@ const st = {}; for (const id of Object.keys(stations)) st[id] = { rain: [], rain
 const alerts = new Map();
 const pol = policies.filter(p => p.station_km <= MAX_STATION_KM).map(p => ({ ...p, state: "clear", tier: 0 }));
 const byStation = {}; for (const p of pol) (byStation[p.station] = byStation[p.station] || []).push(p);
-const feed = []; const stats = { metar: 0, alerts: 0, dlq: 0, joined: 0, triggers: 0, armed: 0, started: new Date().toISOString() };
+const feed = []; const stats = { metar: 0, alerts: 0, dlq: 0, joined: 0, triggers: 0, armed: 0, started: new Date().toISOString(), last_metar: null, last_alert: null };
+const stamp = m => new Date(+m.timestamp || Date.now()).toISOString();
+let statusPage = null; try { statusPage = require("fs").readFileSync(__dirname + "/status.html.gz"); } catch {}
 
 const inPoly = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; };
 function coveringAlert(p, t) {
@@ -94,6 +96,7 @@ let page = null; try { page = require("fs").readFileSync(__dirname + "/monitor.h
 http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   const path = req.url.split("?")[0];
+  if (statusPage && path.includes("/status")) { res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("Content-Encoding", "gzip"); res.setHeader("Cache-Control", "no-cache"); return res.end(statusPage); }
   if (page && !path.includes("/feed") && !path.includes("/health")) {
     res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("Content-Encoding", "gzip"); res.setHeader("Cache-Control", "no-cache");
     return res.end(page);
@@ -113,8 +116,8 @@ http.createServer((req, res) => {
     for (const m of batch.messages) {
       let v; try { v = JSON.parse(m.value.toString()); } catch { stats.dlq++; emit(DLQ_TOPIC, "bad-json", { reason: "unparseable", topic: batch.topic }); continue; }
       // Route by record shape, so one merged topic works as well as two separate ones.
-      if (v.source === "nws" || (v.source !== "metar" && batch.topic === ALERT_TOPIC)) { stats.alerts++; onAlert(v); }
-      else if (v.source === "metar" || batch.topic === METAR_TOPIC) { stats.metar++; onObs(v); }
+      if (v.source === "nws" || (v.source !== "metar" && batch.topic === ALERT_TOPIC)) { stats.alerts++; const t = stamp(m); if (!stats.last_alert || t > stats.last_alert) stats.last_alert = t; onAlert(v); }
+      else if (v.source === "metar" || batch.topic === METAR_TOPIC) { stats.metar++; const t = stamp(m); if (!stats.last_metar || t > stats.last_metar) stats.last_metar = t; onObs(v); }
       else { stats.dlq++; emit(DLQ_TOPIC, "unknown", { reason: "unknown source", topic: batch.topic }); }
     }
     if (out.length) { await producer.sendBatch({ topicMessages: out.splice(0) }); }

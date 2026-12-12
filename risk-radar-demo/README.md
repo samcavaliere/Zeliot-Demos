@@ -4,6 +4,10 @@ Live hazards against a sample insurance book of business, running as a Condense 
 
 Live demo: https://app.condense.io/3eb48129-ce3e-4a69-add4-731c58f5ff42/ (JSON at /feed, `?replay` for the recorded snapshot)
 
+Status page: https://app.condense.io/43b4e317-cba4-4740-8e48-48129f09eca3/status (served by the parametric app, so it still works when the Radar is down; the Radar serves a copy at /status too). Detailed health JSON at the Radar's /health. Source: `status/status.html`, built with `python3 status/build.py`.
+
+On start the Radar replays only a window of each topic (alerts 4 days, quakes 8, fires 30; override with `ALERT_REPLAY_DAYS`, `QUAKE_REPLAY_DAYS`, `FIRE_REPLAY_DAYS`) and caps the Node heap at 160 MB, so restarts stay fast and inside the connector's memory.
+
 ## Pipeline
 
 ```mermaid

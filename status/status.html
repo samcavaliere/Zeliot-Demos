@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Condense demo status</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--panel:#13214f;--line:#22316a;--ink:#eef2ff;--mute:#9aa6d1;--ok:#3ee07a;--warn:#f7e463;--bad:#e8452c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 20px 40px}
+h1{font-size:26px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 18px}
+.top{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.pill{display:inline-flex;gap:8px;align-items:center;padding:6px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+a{color:#4fc1c6}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:22px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card b{font-size:16px}.card .k{color:var(--mute);font-size:12px;margin-left:6px}
+.card p{margin:6px 0 0;color:var(--mute);font-size:13.5px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:middle;background:var(--mute)}
+.ok .dot{background:var(--ok)}.warn .dot{background:var(--warn)}.bad .dot{background:var(--bad)}
+.bad{border-color:#7a2a20}.warn{border-color:#6b6230}
+.fine{color:var(--mute);font-size:12.5px;margin-top:22px}
+</style></head><body><main>
+<h1>Condense demo status</h1>
+<p class="sub">Health of every component in the "Parametric Triggers" workspace, checked from this page every 30 seconds.</p>
+<div class="top"><span class="pill" id="overall"><span class="dot"></span><span>Checking</span></span>
+<a href="/3eb48129-ce3e-4a69-add4-731c58f5ff42/">Portfolio Risk Radar</a> · <a href="/43b4e317-cba4-4740-8e48-48129f09eca3/">Parametric Trigger Monitor</a></div>
+<h2>Transforms and Kafka</h2><div class="grid" id="core"></div>
+<h2>Source connectors</h2><div class="grid" id="srcs"></div>
+<p class="fine" id="fine">A source connector's health is read from the newest message it put on its Kafka topic. Feeds only publish when something changes, so a quiet hour can show amber on a calm day. Last checked: never.</p>
+</main>
+<script>
+const RADAR="/3eb48129-ce3e-4a69-add4-731c58f5ff42", PARAM="/43b4e317-cba4-4740-8e48-48129f09eca3";
+const $=s=>document.querySelector(s);
+const ago=t=>{if(!t)return "no events yet";const s=(Date.now()-Date.parse(t))/1000;return s<90?Math.round(s)+" s ago":s<5400?Math.round(s/60)+" min ago":s<172800?(s/3600).toFixed(1)+" h ago":Math.round(s/86400)+" days ago"};
+const age=t=>t?(Date.now()-Date.parse(t))/60000:Infinity;
+const fresh=(t,warn,bad)=>{const m=age(t);return m<warn?"ok":m<bad?"warn":"bad"};
+const card=(st,name,kind,txt)=>`<div class="card ${st}"><span class="dot"></span><b>${name}</b><span class="k">${kind}</span><p>${txt}</p></div>`;
+async function get(u){const c=new AbortController();const t=setTimeout(()=>c.abort(),10000);try{const r=await fetch(u+"?t="+Date.now(),{signal:c.signal,cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}catch(e){return {err:e.name==="AbortError"?"no answer in 10 s":e.message}}finally{clearTimeout(t)}}
+async function check(){
+  const [R,P]=await Promise.all([get(RADAR+"/health"),get(PARAM+"/feed")]);
+  const core=[],srcs=[];let worst="ok";const bump=s=>{if(s==="bad"||(s==="warn"&&worst==="ok"))worst=s};
+  // Risk Radar transform
+  let st,txt;
+  if(R.err){st="bad";txt=`Not responding (${R.err}). Condense may be restarting it. Check its logs in the pipeline.`}
+  else if(!R.kafka){st="warn";txt="Running an older version without detailed health."}
+  else{st=!R.replay_done||!R.last_scored?"warn":R.errors?"warn":"ok";
+    txt=`Up ${Math.round(R.uptime_s/60)} min, ${R.memory_mb} MB memory. `+(!R.replay_done?"Catching up on topic history. ":"")+(R.last_scored?`Last scored ${ago(R.last_scored)}: ${R.counts.alerts} alerts, ${R.counts.quakes} quakes, ${R.counts.fires} fires.`:"Not scored yet.")+(R.errors?` ${R.errors} errors, latest: ${R.last_error}`:"")}
+  bump(st);core.push(card(st,"Risk Radar","transform",txt));
+  // Parametric trigger transform
+  if(P.err){st="bad";txt=`Not responding (${P.err}).`}
+  else{st="ok";txt=`Running since ${new Date(P.stats.started).toLocaleString()}. ${P.stats.metar.toLocaleString()} readings and ${P.stats.alerts.toLocaleString()} alerts processed, ${P.stats.triggers} triggers fired.`}
+  bump(st);core.push(card(st,"Parametric Trigger","transform",txt));
+  // Kafka
+  if(R.err&&P.err){st="bad";txt="Can't tell: neither transform is answering."}
+  else if(R.kafka){st=R.kafka.state==="running"?"ok":R.kafka.state==="joining"||R.kafka.state==="connecting"?"warn":"bad";txt=`Risk Radar consumer is ${R.kafka.state} since ${ago(R.kafka.since)}.`+(R.kafka.error&&st!=="ok"?` Last error: ${R.kafka.error}`:"")+(P.err?"":" Parametric Trigger is reading from the same broker.")}
+  else{st=P.err?"warn":"ok";txt=P.err?"Unknown.":"Parametric Trigger is reading from the broker."}
+  bump(st);core.push(card(st,"Kafka broker","Condense Kafka",txt));
+  // Sources
+  const S=R.sources||{};
+  const add=(name,t,w,b,topic,extra)=>{const s=t===undefined?"warn":fresh(t,w,b);bump(s==="bad"?"warn":s);srcs.push(card(s,name,"input connector",(t===undefined?"Not reported.":"Last event "+ago(t)+".")+` Topic ${topic}.`+(extra||"")))};
+  add("NWS Alerts",S.nws?S.nws.last:undefined,45,180,"wx.alerts.raw",S.nws?` ${S.nws.n.toLocaleString()} read by the Radar since its start.`:"");
+  add("USGS Earthquakes",S.usgs?S.usgs.last:undefined,240,720,"hz.quakes.raw",S.usgs?` ${S.usgs.n.toLocaleString()} read since start.`:"");
+  add("NIFC Wildfires",S.nifc?S.nifc.last:undefined,480,1440,"hz.fires.raw",S.nifc?` ${S.nifc.n.toLocaleString()} read since start.`:"");
+  const lm=P.stats&&P.stats.last_metar;
+  add("METAR Live",P.err?undefined:(lm===undefined?undefined:lm),20,90,"wx.metar.raw",P.stats?` ${P.stats.metar.toLocaleString()} readings read by the trigger.`:"");
+  $("#core").innerHTML=core.join("");$("#srcs").innerHTML=srcs.join("");
+  const o=$("#overall");o.className="pill "+worst;o.lastElementChild.textContent=worst==="ok"?"All systems running":worst==="warn"?"Running, with warnings":"Something is down";
+  $("#fine").textContent=$("#fine").textContent.replace(/Last checked: .*/,"Last checked: "+new Date().toLocaleTimeString()+".");
+}
+check();setInterval(check,30000);
+</script></body></html>
