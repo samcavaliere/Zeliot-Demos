@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corridor Disruption Radar</title>
+<meta name="claude:search" content="A national transportation disruption map. Twelve US freight corridors are drawn as boundaries and scored 0 to 100 from live NWS alerts, METAR airport weather, FAA airport status, Amtrak train delays and state WZDx lane closures streamed through Condense. Shows live or recorded status, event volume counters, a ranked corridor list and the Condense pipeline.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a freight ops desk screen, calm and exact, built to be shown live on a sales call.
+   PICTURE: the national map with 12 corridor boundaries coloured by disruption, the Condense pipeline beneath it.
+   LAYOUT: title row with live/recorded status, volume strip, map left with KPIs and ranked corridors right, pipeline band, notes. */
+:root{color-scheme:dark;--bg:#0b1433;--bg2:#101c44;--panel:#13214f;--line:#22316a;--ink:#eef2ff;--mute:#9aa6d1;--c2:#4fc1c6;--c3:#f7e463;--c4:#e8452c;
+--ok:#3ee07a;--normal:#3fae6a;--watch:#f7e463;--disrupted:#ff8a3d;--severe:#e8452c;--wx:#a78bfa;--air:#4fc1c6;--rail:#f7e463;--hw:#ff8a3d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;margin:0;text-wrap:balance}
+h1{font-size:clamp(24px,3.1vw,38px);font-weight:800;line-height:1.08}
+h2{font-size:21px;font-weight:700;line-height:1.15}
+.wrap{max-width:1440px;margin:0 auto;padding:18px max(2.5vw,14px) 40px}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.sub{color:var(--mute);margin:6px 0 0;max-width:76ch}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:13.5px;font-weight:600;white-space:nowrap}
+.badge .dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+.badge.live{border-color:#2f8f57;background:#0f2a2a}.badge.live .dot{background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:ping 1.6s infinite}
+.badge.rec{border-color:#8a7a2a;background:#2a2a1a}.badge.rec .dot{background:var(--c3)}
+.badge.stale{border-color:#8a3a2a;background:#2a1616}.badge.stale .dot{background:var(--c4)}
+.badge small{font-weight:500;color:var(--mute)}
+@keyframes ping{70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+a.sw{color:var(--c2);font-size:13px;text-decoration:none;border-bottom:1px dashed var(--c2)}
+button{font:600 14px "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:38px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--c2)}button:focus-visible{outline:2px solid var(--c3);outline-offset:2px}
+button.on{background:#1d2f6e;border-color:var(--c2)}
+/* volume strip */
+.vol{display:grid;grid-template-columns:minmax(220px,auto) minmax(0,1fr) auto;gap:18px;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin-bottom:14px}
+.vol .big b{display:block;font:800 clamp(28px,3vw,40px)/1 "Red Hat Display",sans-serif;font-variant-numeric:tabular-nums}
+.vol .big span{font-size:13px;color:var(--mute)}
+.rate{font:700 15px "Red Hat Display";color:var(--c2);margin-top:4px}
+.srcs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.src{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:12.5px}
+.src .h{display:flex;align-items:center;gap:6px;color:var(--mute)}
+.src .h i{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}
+.src .h i.up{background:var(--ok)}.src .h i.idle{background:var(--c3)}.src .h i.down{background:var(--c4)}
+.src b{display:block;font:800 18px/1.2 "Red Hat Display";font-variant-numeric:tabular-nums}
+.src .bar{display:block;height:4px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}.src .bar i{display:block;height:100%;background:var(--c2)}
+.src small{color:var(--mute)}
+.out{text-align:right}.out b{display:block;font:800 26px/1 "Red Hat Display";color:var(--c3);font-variant-numeric:tabular-nums}.out span{font-size:12.5px;color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px}
+.mapbox{position:relative;align-self:start;background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+#map{display:block;width:100%;height:auto;aspect-ratio:975/610;cursor:grab}
+.layers{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px}
+.layers button{min-height:32px;font-size:12.5px;padding:0 10px;background:rgba(11,20,51,.85)}
+.layers button i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12.5px;color:var(--mute);padding:8px 12px;border-top:1px solid var(--line)}
+.key{display:inline-flex;gap:6px;align-items:center}.key i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.side{display:flex;flex-direction:column;gap:10px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 13px}
+.kpi b{display:block;font:800 26px/1.05 "Red Hat Display",sans-serif}
+.kpi span{font-size:12.5px;color:var(--mute)}
+.kpi.hot b{color:var(--disrupted)}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 10px 4px;flex:1}
+.list h3{font-size:15px;display:flex;justify-content:space-between;margin:0 4px 6px}.list h3 small{font:500 12px "Red Hat Text";color:var(--mute)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:2px 8px;padding:7px 6px;border-top:1px solid var(--line);cursor:pointer;border-radius:8px}
+.row:hover,.row.sel{background:#1a2a62}
+.row .nm{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .sc{font:800 17px "Red Hat Display";text-align:right;font-variant-numeric:tabular-nums}
+.row .meta{grid-column:1/3;display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.lvl{font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:6px;color:#0b1433}
+.chip{font-size:11px;padding:1px 6px;border-radius:6px;border:1px solid var(--line);color:var(--mute);font-variant-numeric:tabular-nums}
+.chip.hit{color:var(--ink)}
+.cmp{font-size:11px;font-weight:700;color:var(--c4)}
+.sbar{grid-column:1/3;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.sbar i{display:block;height:100%}
+#card{position:absolute;right:12px;top:52px;width:min(330px,calc(100% - 24px));background:rgba(11,20,51,.96);border:1px solid var(--c2);border-radius:14px;padding:14px;display:none;font-size:13.5px}
+#card h3{font-size:17px;padding-right:30px}#card .x{position:absolute;right:6px;top:6px;min-height:30px;padding:0 10px}
+#card ul{list-style:none;padding:0;margin:8px 0 0}#card li{border-top:1px solid var(--line);padding:6px 0;display:flex;gap:8px;justify-content:space-between}
+#card li span:last-child{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.band{margin-top:16px;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px}
+.bandhead{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:baseline;margin-bottom:12px}
+.bandhead p{margin:0;color:var(--mute);font-size:14px;max-width:80ch}
+.pipe{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.3fr) minmax(0,1fr);gap:14px}
+.col{display:flex;flex-direction:column;gap:7px;justify-content:center}
+.node{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:7px 11px;font-size:13px;transition:border-color .2s,box-shadow .2s}
+.node small{display:block;color:var(--mute);font-size:11.5px}
+.node.flash{border-color:var(--c2);box-shadow:0 0 0 3px rgba(79,193,198,.25)}
+.runtime{border:1px solid var(--c2);border-radius:14px;padding:12px;background:linear-gradient(180deg,#132a5a,#0f1d48)}
+.runtime>h3{font-size:15px;margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}.runtime>h3 small{font:500 12px "Red Hat Text";color:var(--mute)}
+.stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stage{background:rgba(11,20,51,.7);border:1px solid var(--line);border-radius:10px;padding:10px;transition:border-color .15s,background .15s}
+.stage b{display:block;font:700 14px "Red Hat Display"}.stage code{font-size:11px;color:var(--c2);word-break:break-all}
+.stage .n{display:block;font:800 22px/1.1 "Red Hat Display";margin-top:6px;font-variant-numeric:tabular-nums}
+.stage.flash{border-color:var(--c3);background:#1b2c66}
+.notes{color:var(--mute);font-size:13.5px;margin-top:16px}.notes summary{cursor:pointer;color:var(--ink);font-weight:600}
+#tip{position:fixed;pointer-events:none;background:#0b1433;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12.5px;display:none;z-index:9;max-width:280px}
+@media(max-width:1100px){.top{grid-template-columns:1fr}.vol{grid-template-columns:1fr}.out{text-align:left}.srcs{grid-template-columns:repeat(3,minmax(0,1fr))}.pipe{grid-template-columns:1fr}.col{flex-direction:row;flex-wrap:wrap}.col .node{flex:1 1 140px}}
+@media(max-width:600px){.stages,.srcs{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1 id="headline">Corridor Disruption Radar</h1>
+    <p class="sub">Twelve US freight corridors scored 0 to 100 from weather, air, rail and highway feeds, joined on location and time by one Condense transform.</p>
+  </div>
+  <div class="ctrl">
+    <span class="badge" id="status"><span class="dot"></span><span id="stxt">Connecting</span> <small id="ssub"></small></span>
+    <a class="sw" id="switch" href="?replay">Show recorded snapshot</a>
+    <button id="reset">Reset view</button>
+  </div>
+</header>
+
+<section class="vol" aria-label="Event volume">
+  <div class="big"><b id="vtotal">0</b><span id="vlabel">events processed since the transform started</span><div class="rate" id="vrate"></div></div>
+  <div class="srcs" id="srcs"></div>
+  <div class="out"><b id="vout">0</b><span>corridor scores published</span></div>
+</section>
+
+<div class="top">
+  <div class="mapbox">
+    <svg id="map" viewBox="0 0 975 610" role="img" aria-label="Map of the United States with 12 freight corridors coloured by disruption level"></svg>
+    <div class="layers" id="layers"></div>
+    <div id="card"></div>
+    <div class="legend">
+      <span class="key"><i style="background:var(--normal)"></i>Normal</span>
+      <span class="key"><i style="background:var(--watch)"></i>Watch 25+</span>
+      <span class="key"><i style="background:var(--disrupted)"></i>Disrupted 50+</span>
+      <span class="key"><i style="background:var(--severe)"></i>Severe 75+</span>
+      <span class="key"><i style="background:var(--wx);opacity:.6"></i>NWS alert county</span>
+      <span class="key"><i style="border-radius:50%;background:var(--severe)"></i>FAA program</span>
+      <span class="key"><i style="border-radius:50%;background:var(--rail)"></i>Late train</span>
+      <span class="key"><i style="background:var(--hw);transform:rotate(45deg);width:8px;height:8px"></i>Lane closure</span>
+    </div>
+  </div>
+  <aside class="side">
+    <div class="kpis">
+      <div class="kpi hot"><b id="k1">0</b><span>Corridors disrupted or worse</span></div>
+      <div class="kpi"><b id="k2">0</b><span>Airports under FAA programs</span></div>
+      <div class="kpi"><b id="k3">0</b><span>Trains 30+ min late</span></div>
+      <div class="kpi"><b id="k4">0</b><span>Active lane closures in corridors</span></div>
+    </div>
+    <div class="list">
+      <h3>Corridors, worst first <small>click to zoom</small></h3>
+      <div id="rows"></div>
+    </div>
+  </aside>
+</div>
+
+<section class="band">
+  <div class="bandhead"><h2>The Condense pipeline behind the map</h2><p>Each feed is its own connector writing to its own Kafka topic. One transform geo-fences every event to a corridor, scores it and publishes only what changed.</p></div>
+  <div class="pipe">
+    <div class="col" id="sources"></div>
+    <div class="runtime">
+      <h3>corridor-radar transform <small id="rtsub">Node 20, kafkajs</small></h3>
+      <div class="stages">
+        <div class="stage" id="st0"><b>Ingest</b><code>6 topics</code><span class="n" id="n0">0</span></div>
+        <div class="stage" id="st1"><b>Geo-fence</b><code>12 corridor boundaries</code><span class="n" id="n1">0</span></div>
+        <div class="stage" id="st2"><b>Score</b><code>4 modes + compound</code><span class="n" id="n2">0</span></div>
+        <div class="stage" id="st3"><b>Route</b><code>tr.corridor.scores</code><span class="n" id="n3">0</span></div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="node"><b>Dispatch</b><small>re-route loads</small></div>
+      <div class="node"><b>Customer alerts</b><small>ETA risk notices</small></div>
+      <div class="node"><b>Carrier ops</b><small>crew and equipment</small></div>
+      <div class="node"><b>Insurance desk</b><small>cargo and BI exposure</small></div>
+    </div>
+  </div>
+</section>
+
+<details class="notes">
+  <summary>How the score works and where the data comes from</summary>
+  <p>Weather up to 35 points (NWS alerts in the corridor's counties, weighted by type), air up to 30 (FAA ground stops, delay programs, closures, IFR and LIFR METARs, high gusts), rail up to 20 (average minutes late of Amtrak trains inside the boundary, plus 3 per train an hour or more late), highway up to 15 (active WZDx lane closures, more for interstates). Three or more modes scoring at once adds 10 and flags the corridor as compound. Levels: Normal under 25, Watch 25 to 49, Disrupted 50 to 74, Severe 75 and up.</p>
+  <p>Feeds: api.weather.gov alerts, aviationweather.gov METAR, FAA NAS status, the community Amtraker API, and state WZDx work zone feeds (Iowa, Minnesota, Maryland, Washington, Kentucky, New Jersey, Kansas, Indiana, Florida, New England). Highway coverage is a patchwork: corridors in states without a free feed score from weather, air and rail only.</p>
+  <p id="srcnote"></p>
+</details>
+</div>
+<div id="tip"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<!--DATA-->
+<script>
+const $=s=>document.querySelector(s);
+const Q=new URLSearchParams(location.search);
+const FORCE_REC=Q.has("replay");
+const FEED_URL=Q.get("feed")||"feed";
+const POLL_MS=30000, STALE_MS=5*60000;
+const LV={Normal:"var(--normal)",Watch:"var(--watch)",Disrupted:"var(--disrupted)",Severe:"var(--severe)"};
+const LVH={Normal:"#3fae6a",Watch:"#f7e463",Disrupted:"#ff8a3d",Severe:"#e8452c"};
+const SRC=[["nws","NWS alerts","wx.alerts.raw"],["metar","METAR","tr.metar.raw"],["faa","FAA status","tr.air.status"],["amtrak","Amtrak","tr.rail.trains"],["wzdx","WZDx roads","tr.road.events"],["opensky","OpenSky","tr.air.traffic"]];
+const fmt=n=>(n||0).toLocaleString("en-US");
+const tFmt=iso=>new Date(iso).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+const tShort=iso=>new Date(iso).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",second:"2-digit"});
+
+/* ---------- map ---------- */
+const topo=window.TOPO;
+const counties=new Map(topojson.feature(topo,topo.objects.counties).features.map(f=>[f.id,f]));
+const proj=d3.geoAlbersUsa().scale(1300).translate([487.5,305]), path=d3.geoPath(proj);
+const svg=d3.select("#map"), root=svg.append("g");
+root.append("path").datum(topojson.feature(topo,topo.objects.nation)).attr("d",path).attr("fill","#15245a");
+const gAlert=root.append("g"), gCorr=root.append("g");
+root.append("path").datum(topojson.mesh(topo,topo.objects.states,(a,b)=>a!==b)).attr("d",path).attr("fill","none").attr("stroke","#2c3d7e").attr("stroke-width",.6);
+const gRoad=root.append("g"), gTrain=root.append("g"), gAir=root.append("g");
+let K=1;
+const zoom=d3.zoom().scaleExtent([1,12]).translateExtent([[0,0],[975,610]]).on("zoom",e=>{K=e.transform.k;root.attr("transform",e.transform);resize()});
+svg.call(zoom);
+function resize(){gAir.selectAll("circle").attr("r",d=>ar(d)/K).attr("stroke-width",1.2/K);gTrain.selectAll("circle").attr("r",2.6/K);gRoad.selectAll("rect").attr("width",4/K).attr("height",4/K).attr("x",-2/K).attr("y",-2/K);gCorr.selectAll("path").attr("stroke-width",d=>(d.compound?2.2:1.2)/K)}
+const ar=a=>a.status!=="normal"?6:(a.flight_category==="IFR"||a.flight_category==="LIFR")?4.5:2.8;
+const acol=a=>({ground_stop:"#e8452c",closed:"#e8452c",ground_delay:"#ff8a3d",delay:"#f7e463"})[a.status]||(a.flight_category==="LIFR"||a.flight_category==="IFR"?"#5b8cff":"#7a86b8");
+const tcol=m=>m>=45?"#e8452c":m>=15?"#f7e463":"#3fae6a";
+const P=(lon,lat)=>proj([lon,lat]);
+const tip=$("#tip");
+function tipOn(sel,html){sel.on("mousemove",(e,d)=>{tip.innerHTML=html(d);tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-290)+"px";tip.style.top=(e.clientY+14)+"px"}).on("mouseleave",()=>tip.style.display="none")}
+const show={weather:true,air:true,rail:true,highway:true};
+[["weather","Weather","var(--wx)"],["air","Air","var(--air)"],["rail","Rail","var(--rail)"],["highway","Highway","var(--hw)"]].forEach(([k,l,c])=>{
+  const b=document.createElement("button");b.className="on";b.innerHTML=`<i style="background:${c}"></i>${l}`;b.setAttribute("aria-pressed","true");
+  b.onclick=()=>{show[k]=!show[k];b.classList.toggle("on",show[k]);b.setAttribute("aria-pressed",show[k]);vis()};$("#layers").append(b)});
+function vis(){gAlert.style("display",show.weather?null:"none");gAir.style("display",show.air?null:"none");gTrain.style("display",show.rail?null:"none");gRoad.style("display",show.highway?null:"none")}
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+
+/* ---------- state ---------- */
+let D=null, mode="connecting", lastTotal=null, lastAt=null, rate=null, sel=null, prevScores={};
+
+function draw(d){
+  D=d;
+  const C=d.corridors.slice().sort((a,b)=>b.score-a.score);
+  // alerts as county fills
+  const ac=new Map();d.alerts.forEach(a=>(a.county_fips||[]).forEach(f=>{if(!ac.has(f))ac.set(f,[]);ac.get(f).push(a.event)}));
+  const af=[...ac].map(([f,ev])=>({f,ev,g:counties.get(f)})).filter(x=>x.g);
+  gAlert.selectAll("path").data(af,x=>x.f).join("path").attr("d",x=>path(x.g)).attr("fill","#a78bfa").attr("fill-opacity",.38).attr("stroke","#c4b5fd").attr("stroke-opacity",.4).attr("stroke-width",.3)
+    .call(s=>tipOn(s,x=>`<b>${esc(x.g.properties.name)} County</b><br>${[...new Set(x.ev)].map(esc).join("<br>")}`));
+  // corridors
+  const cg={type:"FeatureCollection",features:[]};
+  gCorr.selectAll("path").data(C,c=>c.id).join("path")
+    .attr("d",c=>path({type:"Polygon",coordinates:[ring(c.boundary)]}))
+    .attr("fill",c=>LVH[c.level]).attr("fill-opacity",c=>c.level==="Normal"?.12:.3)
+    .attr("stroke",c=>LVH[c.level]).attr("stroke-width",c=>(c.compound?2.2:1.2)/K)
+    .attr("class",c=>c.compound?"pulse":null).style("cursor","pointer")
+    .on("click",(e,c)=>pick(c.id))
+    .call(s=>tipOn(s,c=>`<b>${esc(c.name)}</b><br>Score ${c.score}, ${c.level}${c.compound?", compound":""}`));
+  // airports
+  gAir.selectAll("circle").data(d.airports,a=>a.id).join("circle").attr("cx",a=>(P(a.lon,a.lat)||[-99])[0]).attr("cy",a=>(P(a.lon,a.lat)||[0,-99])[1])
+    .attr("fill",acol).attr("stroke","#0b1433")
+    .call(s=>tipOn(s,a=>`<b>${esc(a.id.slice(1))}</b> ${esc(a.name)}<br>${a.status==="normal"?"No FAA program":esc(a.status.replace("_"," "))}${a.delay_max?`, delays up to ${a.delay_max} min`:""}<br>${esc(a.flight_category||"")}${(a.reasons||[]).length?"<br>"+a.reasons.map(esc).join("<br>"):""}`));
+  gAir.selectAll("circle").sort((a,b)=>(a.status!=="normal")-(b.status!=="normal"));
+  // trains
+  gTrain.selectAll("circle").data(d.trains.filter(t=>P(t.lon,t.lat)),t=>t.id).join("circle").attr("cx",t=>P(t.lon,t.lat)[0]).attr("cy",t=>P(t.lon,t.lat)[1]).attr("fill",t=>tcol(t.minutes_late)).attr("fill-opacity",.95)
+    .call(s=>tipOn(s,t=>`<b>Train ${esc(t.train)}</b> ${esc(t.route)}<br>${t.minutes_late?t.minutes_late+" min late":"On time"}`));
+  // roads
+  gRoad.selectAll("rect").data(d.roads.filter(r=>P(r.lon,r.lat)),r=>r.id).join("rect").attr("transform",r=>{const p=P(r.lon,r.lat);return `translate(${p[0]},${p[1]}) rotate(45)`})
+    .attr("fill",r=>r.impact==="all-lanes-closed"?"#e8452c":"#ff8a3d")
+    .call(s=>tipOn(s,r=>`<b>${esc(r.road)}</b> ${r.impact==="all-lanes-closed"?"all lanes closed":"lanes closed"}<br>${esc(r.description)}`));
+  resize();vis();
+  // headline
+  const bad=C.filter(c=>c.score>=50), sev=C.filter(c=>c.level==="Severe");
+  $("#headline").textContent=bad.length?`${bad.length} corridor${bad.length>1?"s":""} disrupted, ${C[0].name} ${C[0].level.toLowerCase()} at ${C[0].score}`:`No corridor disrupted, ${C[0].name} highest at ${C[0].score}`;
+  // kpis
+  $("#k1").textContent=bad.length;
+  $("#k2").textContent=d.airports.filter(a=>a.status!=="normal").length;
+  $("#k3").textContent=d.trains.filter(t=>t.minutes_late>=30).length;
+  $("#k4").textContent=fmt(d.roads.length);
+  // rows
+  $("#rows").innerHTML=C.map(c=>`<div class="row${sel===c.id?" sel":""}" data-id="${c.id}" tabindex="0" role="button" aria-label="${esc(c.name)}, score ${c.score}">
+    <span class="nm">${esc(c.name)}</span><span class="sc">${c.score}</span>
+    <span class="sbar"><i style="width:${c.score}%;background:${LVH[c.level]}"></i></span>
+    <span class="meta"><span class="lvl" style="background:${LVH[c.level]}">${c.level}</span>${c.compound?'<span class="cmp">COMPOUND</span>':""}
+    ${["weather","air","rail","highway"].map(m=>`<span class="chip${c.modes[m]>0?" hit":""}" title="${m}">${({weather:"Wx",air:"Air",rail:"Rail",highway:"Road"})[m]} ${Math.round(c.modes[m])}</span>`).join("")}</span></div>`).join("");
+  document.querySelectorAll(".row").forEach(r=>{r.onclick=()=>pick(r.dataset.id);r.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();pick(r.dataset.id)}}});
+  if(sel)card(sel);
+  volume(d);
+}
+function ring(b){const r=b.slice();if(r[0][0]!==r[r.length-1][0]||r[0][1]!==r[r.length-1][1])r.push(r[0]);
+  // d3 wants clockwise rings for exterior on the sphere
+  const g={type:"Polygon",coordinates:[r]};return d3.geoArea(g)>2*Math.PI?r.reverse():r}
+
+function pick(id){sel=id;const c=D.corridors.find(x=>x.id===id);if(!c)return;
+  document.querySelectorAll(".row").forEach(r=>r.classList.toggle("sel",r.dataset.id===id));
+  const g={type:"Polygon",coordinates:[ring(c.boundary)]};const [[x0,y0],[x1,y1]]=path.bounds(g);
+  const k=Math.min(10,.85/Math.max((x1-x0)/975,(y1-y0)/610));
+  svg.transition().duration(750).call(zoom.transform,d3.zoomIdentity.translate(487.5,305).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2));card(id)}
+function card(id){const c=D.corridors.find(x=>x.id===id);if(!c)return;const el=$("#card");
+  el.innerHTML=`<button class="x" aria-label="Close">Close</button><h3>${esc(c.name)}</h3>
+  <div style="color:var(--mute)">Score <b style="color:${LVH[c.level]}">${c.score}</b>, ${c.level}${c.compound?", compound: three or more modes failing at once":""}</div>
+  <div style="margin-top:6px">${["weather","air","rail","highway"].map(m=>`<span class="chip${c.modes[m]>0?" hit":""}">${m} ${c.modes[m]}</span>`).join(" ")}</div>
+  <ul>${(c.drivers||[]).map(x=>`<li><span>${esc(x.label)}</span><span>+${x.points}</span></li>`).join("")||"<li><span>Nothing is pushing this corridor's score right now</span></li>"}</ul>`;
+  el.style.display="block";el.querySelector(".x").onclick=hideCard}
+function hideCard(){$("#card").style.display="none";sel=null;document.querySelectorAll(".row").forEach(r=>r.classList.remove("sel"))}
+$("#reset").onclick=()=>{svg.transition().duration(700).call(zoom.transform,d3.zoomIdentity);hideCard()};
+
+/* ---------- volume and status ---------- */
+function total(s){return SRC.reduce((n,[k])=>n+((s.events_in||{})[k]||0),0)}
+function volume(d){
+  const s=d.stats||{}, ein=s.events_in||{}, tot=total(s), now=Date.now();
+  if(mode==="live"){
+    if(lastTotal!=null&&tot>=lastTotal&&now>lastAt)rate=(tot-lastTotal)/((now-lastAt)/60000);
+    else if(s.started)rate=tot/Math.max(1,(Date.parse(d.taken||now)-Date.parse(s.started))/60000);
+    lastTotal=tot;lastAt=now;
+    $("#vlabel").textContent=`events processed since the transform started ${s.started?tFmt(s.started):""}`;
+    $("#vrate").textContent=rate!=null?`${rate>=10?Math.round(rate):rate.toFixed(1)} events per minute right now`:"";
+  }else{
+    $("#vlabel").textContent="events in the recorded snapshot, one polling cycle of every feed";
+    const rr=s.records_read?SRC.reduce((n,[k])=>n+(s.records_read[k]||0),0):0;
+    $("#vrate").textContent=rr?`${fmt(rr)} raw records read to produce them`:"";
+  }
+  countTo($("#vtotal"),tot);
+  $("#vout").textContent=fmt(s.scores_out||0);
+  const mx=Math.max(1,...SRC.map(([k])=>ein[k]||0));
+  const ls=s.last_seen||{};
+  $("#srcs").innerHTML=SRC.map(([k,l,t])=>{const n=ein[k]||0;let st=n>0?"up":"idle",note=n>0?"receiving":"no data yet";
+    if(ls[k]){const age=(Date.parse(d.taken||now)-Date.parse(ls[k]))/60000;st=age<15?"up":age<60?"idle":"down";note=`last ${age<1?"under a minute":Math.round(age)+" min"} ago`}
+    if(k==="opensky"&&!n){note="optional, not deployed"}
+    return `<div class="src" title="${t}"><span class="h"><i class="${st}"></i>${l}</span><b>${fmt(n)}</b><small>${note}</small><span class="bar"><i style="width:${n/mx*100}%"></i></span></div>`}).join("");
+  // pipeline numbers
+  const inC=d.corridors.reduce((n,c)=>n+(c.drivers||[]).length,0);
+  $("#n0").textContent=fmt(tot);
+  $("#n1").textContent=fmt(d.roads.length+d.trains.filter(t=>t.in!==false).length+d.alerts.length);
+  $("#n2").textContent=d.corridors.length;
+  $("#n3").textContent=fmt(s.scores_out||0);
+  $("#sources").innerHTML=SRC.map(([k,l,t])=>`<div class="node" id="src-${k}"><b>${l}</b><small>${t} &middot; ${fmt(ein[k]||0)}</small></div>`).join("");
+  flash();
+}
+function countTo(el,v){const from=+(el.dataset.v||0);el.dataset.v=v;const t0=performance.now();
+  const step=t=>{const p=Math.min(1,(t-t0)/900);el.textContent=fmt(Math.round(from+(v-from)*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+function flash(){let i=0;const ids=["st0","st1","st2","st3"];document.querySelectorAll("#sources .node").forEach((n,j)=>setTimeout(()=>{n.classList.add("flash");setTimeout(()=>n.classList.remove("flash"),500)},j*90));
+  ids.forEach((id,j)=>setTimeout(()=>{$("#"+id).classList.add("flash");setTimeout(()=>$("#"+id).classList.remove("flash"),450)},600+j*220))}
+
+function setStatus(m,sub){mode=m;const b=$("#status");b.className="badge "+({live:"live",recorded:"rec",stale:"stale",offline:"stale"})[m]||"";
+  $("#stxt").textContent=({live:"LIVE from Condense",recorded:"RECORDED snapshot",stale:"LIVE, feed is stale",offline:"Connection lost",connecting:"Connecting"})[m];
+  $("#ssub").textContent=sub||"";
+  const sw=$("#switch");
+  if(m==="recorded"){sw.textContent=FORCE_REC?"Switch to live":"Live feed not reachable, retrying";sw.href=FORCE_REC?location.pathname+(Q.get("feed")?"?feed="+encodeURIComponent(Q.get("feed")):""):"#";sw.style.display=FORCE_REC||canLive?"":"none"}
+  else{sw.textContent="Show recorded snapshot";const q=new URLSearchParams(Q);q.set("replay","");sw.href="?"+q.toString().replace("replay=","replay");sw.style.display=""}}
+
+let canLive=false, failures=0;
+async function poll(){
+  try{
+    const r=await fetch(FEED_URL+(FEED_URL.includes("?")?"&":"?")+"t="+Date.now(),{cache:"no-store"});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    const d=await r.json();if(!d||!d.corridors)throw new Error("bad feed");
+    canLive=true;failures=0;
+    const age=Date.now()-Date.parse(d.taken||d.stats?.last_scored||0);
+    setStatus(age>STALE_MS?"stale":"live",age>STALE_MS?`last scored ${tFmt(d.taken||d.stats.last_scored)}`:`updated ${tShort(d.taken||new Date().toISOString())}`);
+    draw(d);
+  }catch(e){
+    failures++;
+    if(!canLive){setStatus("recorded",`taken ${tFmt(window.SNAPSHOT.taken)}`);if(!D)draw(window.SNAPSHOT)}
+    else setStatus("offline",`showing data from ${tShort(D.taken)}, retrying`);
+  }
+  setTimeout(poll,canLive?POLL_MS:failures<3?POLL_MS:POLL_MS*4);
+}
+$("#srcnote").textContent=`Recorded snapshot taken ${tFmt(window.SNAPSHOT.taken)} from the same public feeds the connectors poll.`;
+if(FORCE_REC){setStatus("recorded",`taken ${tFmt(window.SNAPSHOT.taken)}`);draw(window.SNAPSHOT)}else poll();
+</script>
+<style>.pulse{animation:pl 1.8s ease-in-out infinite}@keyframes pl{50%{stroke-opacity:.35}}</style>
+</body>
+</html>
