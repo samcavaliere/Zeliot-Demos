@@ -10,7 +10,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 atlas = os.path.join(here, "..", "..", "risk-radar-demo", "radar", "data", "counties-10m.json")
 src = open(os.path.join(here, "radar.html")).read()
 data = ("<script>window.TOPO=" + open(atlas).read() + ";</script>\n<script>window.SNAPSHOT="
-        + open(os.path.join(here, "data", "snapshot.json")).read() + ";</script>\n")
+        + open(os.path.join(here, "data", "snapshot.json")).read() + ";</script>\n<script>window.NA="
+        + open(os.path.join(here, "data", "na-countries.json")).read() + ";</script>\n")
 page = src.replace("<!--DATA-->", data)
 assert "—" not in src, "no em dashes"
 open(os.path.join(here, "corridor-radar.html"), "w").write(page)

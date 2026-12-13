@@ -7,6 +7,7 @@ import json, math, os, re
 here = os.path.dirname(os.path.abspath(__file__))
 C = json.load(open(os.path.join(here, "data", "compact.json")))
 G = json.load(open(os.path.join(here, "..", "corridors.json")))
+X = json.load(open(os.path.join(here, "data", "extra.json")))  # Canada and Mexico pull, Dec 13 01:02 UTC
 AP = G["airports"]
 
 W = {"Blizzard Warning": 35, "Ice Storm Warning": 35, "Hurricane Warning": 35, "Tornado Warning": 30,
@@ -15,6 +16,10 @@ W = {"Blizzard Warning": 35, "Ice Storm Warning": 35, "Hurricane Warning": 35, "
      "Severe Thunderstorm Warning": 12, "Freezing Rain Advisory": 12, "Freezing Fog Advisory": 10,
      "Dense Fog Advisory": 10, "Winter Weather Advisory": 10, "Winter Storm Watch": 8,
      "Extreme Cold Warning": 8, "Wind Advisory": 5}
+# Environment Canada names mapped onto the same weights
+EC_W = {"blizzard warning": 35, "freezing rain warning": 35, "snowfall warning": 25, "snow squall warning": 25,
+        "winter storm warning": 25, "rainfall warning": 15, "wind warning": 15, "fog advisory": 10, "freezing drizzle advisory": 12,
+        "winter storm watch": 8, "snow squall watch": 8, "extreme cold warning": 8}
 SHORT = {"Northeast Regional": "NE Regional"}
 
 
@@ -52,12 +57,18 @@ def inside(c, lon, lat):
 
 
 # normalise inputs
-alerts = [{"id": f"nws{i}", "event": a[0], "county_fips": a[1].split(), "ends": a[2], "office": a[3]} for i, a in enumerate(C["A"])]
-met = {m[0]: {"flight_category": m[1], "wx": m[2], "gust_kt": m[3]} for m in C["M"]}
+alerts = [{"id": f"nws{i}", "source": "nws", "event": a[0], "county_fips": a[1].split(), "ends": a[2], "office": "NWS " + a[3]} for i, a in enumerate(C["A"])]
+alerts += [{"id": f"ec{i}", "source": "ec", "event": a[0][:1].upper() + a[0][1:], "weight": EC_W.get(a[0], 2), "county_fips": [], "polygon": a[4],
+            "ends": a[3], "office": f"Environment Canada, {a[1]} {a[2]}"} for i, a in enumerate(X["EC"])]
+met = {m[0]: {"flight_category": m[1], "wx": m[2], "gust_kt": m[3]} for m in C["M"] + X["M"]}
 faa = {f["airport"]: f for f in C["F"]}
-trains = [{"id": t[0], "train": t[0].split("-")[0], "route": t[1], "lat": t[2], "lon": t[3], "minutes_late": t[4]} for t in C["T"]]
+trains = [{"id": t[0], "source": "amtrak", "train": t[0].split("-")[0], "route": t[1], "lat": t[2], "lon": t[3], "minutes_late": t[4]} for t in C["T"]]
+trains += [{"id": t[0], "source": "via", "train": t[0][3:], "route": t[1], "lat": t[2], "lon": t[3], "minutes_late": t[4]} for t in X["VIA"]]
 roads = [{"id": f"{r[0]}:{i}", "feed": r[0], "road": r[1].strip(), "impact": "all-lanes-closed" if r[2] == "a" else "some-lanes-closed",
-          "interstate": bool(re.match(r"^I[- ]?\d", r[1])), "lat": r[3], "lon": r[4], "description": r[5].strip()} for i, r in enumerate(C["R"])]
+          "interstate": bool(re.match(r"^I[- ]?\d", r[1])), "lat": r[3], "lon": r[4], "description": r[5].strip()} for i, r in enumerate(C["R"] + X["BC"])]
+for r in roads:
+    r["source"] = "drivebc" if r["feed"] == "drivebc" else "wzdx"
+    if re.match(r"^(Highway 1|Hwy 401|Highway 401)$", r["road"]): r["interstate"] = True
 
 
 def ap_status(code):
@@ -77,12 +88,15 @@ for c in G["corridors"]:
     ws = []
     seen = set()
     for a in alerts:
-        if fips & set(a["county_fips"]):
+        hit = bool(fips & set(a["county_fips"]))
+        if not hit and a.get("polygon"):
+            hit = any(inside(c, x, y) for x, y in a["polygon"]) or any(pip(x, y, a["polygon"]) for x, y in c["centerline"])
+        if hit:
             key = (a["event"], a["office"])
             if key in seen: continue
             seen.add(key)
-            w = W.get(a["event"], 2); ws.append(w)
-            drivers.append({"mode": "weather", "label": f"{a['event']}, NWS {a['office']}", "points": w})
+            w = a.get("weight") or W.get(a["event"], 2); ws.append(w)
+            drivers.append({"mode": "weather", "label": f"{a['event']}, {a['office']}", "points": w})
     ws.sort(reverse=True)
     weather = min(35, (ws[0] + 0.25 * sum(ws[1:])) if ws else 0)
     # air
@@ -139,17 +153,27 @@ for code, a in AP.items():
     f = faa.get(code, {}); m = met.get(code, {})
     airports.append({"id": code, "name": a["name"], "lat": a["lat"], "lon": a["lon"], "status": ap_status(code),
                      "flight_category": m.get("flight_category", "VFR"), "delay_max": f.get("ground_delay_max_min") or f.get("delay_max"),
-                     "reasons": f.get("reasons", [])})
+                     "delay_avg": f.get("ground_delay_avg_min"), "trend": f.get("trend"), "wx": m.get("wx"), "gust_kt": m.get("gust_kt"),
+                     "reasons": f.get("reasons", []), "corridors": [c["name"] for c in G["corridors"] if code in c["airports"]]})
 
-n_metar, n_faa = 100, len(C["F"])
+def corr_of(lon, lat):
+    for c in G["corridors"]:
+        if inside(c, lon, lat): return c["name"]
+    return None
+for t in trains: t["corridor"] = corr_of(t["lon"], t["lat"])
+for r in roads: r["corridor"] = corr_of(r["lon"], r["lat"])
+
+n_metar, n_faa = 100 + 20, len(C["F"])
 snap = {
     "taken": C["taken"], "recorded": True,
     "stats": {"started": C["taken"], "last_scored": C["taken"],
-              "events_in": {"nws": len(alerts), "metar": n_metar, "faa": n_faa, "amtrak": len(trains), "wzdx": C["nroads"], "opensky": 0},
-              "records_read": {"nws": len(alerts), "metar": n_metar, "faa": n_faa, "amtrak": len(trains), "wzdx": sum(C["roadstat"].values()), "opensky": 0},
+              "events_in": {"nws": len(C["A"]), "ec": X["ECn"], "smn": X["SMNactive"], "metar": n_metar, "faa": n_faa, "amtrak": len(C["T"]), "via": len(X["VIA"]),
+                            "wzdx": C["nroads"], "drivebc": len(X["BC"]), "opensky": 0},
+              "records_read": {"nws": len(C["A"]), "ec": X["ECn"], "smn": X["SMNn"], "metar": n_metar, "faa": n_faa, "amtrak": len(C["T"]), "via": len(X["VIA"]),
+                               "wzdx": sum(C["roadstat"].values()), "drivebc": X["BCn"], "opensky": 0},
               "scores_out": len(out), "feeds": C["roadstat"]},
     "corridors": sorted(out, key=lambda c: -c["score"]),
-    "alerts": [{k: a[k] for k in ("event", "county_fips", "ends", "office")} for a in alerts],
+    "alerts": [{k: a[k] for k in ("source", "event", "county_fips", "polygon", "ends", "office") if k in a} for a in alerts],
     "airports": airports, "trains": trains,
     "roads": roads, "traffic": [],
 }
