@@ -2,6 +2,7 @@
 // corridor-metar-source: polls aviationweather.gov METARs for every airport in corridors.json
 // and publishes new observations to Kafka. Kafka settings come only from environment fields.
 
+const { kafkaConfig } = require('./kafka');
 const UA = 'condense-transport-radar-demo';
 const DEFAULT_CORRIDORS_URL =
   'https://raw.githubusercontent.com/samcavaliere/Zeliot-Demos/claude/project-thread-szc4gb/transport-radar/corridors.json';
@@ -124,21 +125,12 @@ async function main() {
   let producer = null;
   if (env.KAFKA_BROKERS) {
     const { Kafka, logLevel } = require('kafkajs');
-    const mechanism = (env.KAFKA_SASL_MECHANISM || 'scram-sha-512').toLowerCase();
-    const kafka = new Kafka({
-      clientId: 'corridor-metar-source',
-      brokers: env.KAFKA_BROKERS.split(',').map((s) => s.trim()).filter(Boolean),
-      ssl: true,
-      sasl: env.KAFKA_USERNAME
-        ? { mechanism, username: env.KAFKA_USERNAME, password: env.KAFKA_PASSWORD || '' }
-        : undefined,
-      logLevel: logLevel.WARN,
-    });
+    const kafka = new Kafka({ ...kafkaConfig('corridor-metar-source'), logLevel: logLevel.WARN });
     producer = kafka.producer();
     await producer.connect();
     log(`kafka connected, topic ${topic}`);
   } else {
-    log('KAFKA_BROKERS not set: dry run, messages are logged, not sent');
+    log('KAFKA_BROKERS not set: printing messages to the console instead of sending');
   }
 
   const tick = async () => {
@@ -150,12 +142,11 @@ async function main() {
             topic,
             messages: messages.map((m) => ({ key: m.station, value: JSON.stringify(m) })),
           });
-        } else if (process.env.DRY_RUN_SAMPLE !== '0') {
-          log('sample message:', JSON.stringify(messages[0]));
+        } else {
+          for (const m of messages) console.log(JSON.stringify(m));
         }
       }
-      log(`poll: rows read ${rows}, new messages sent ${producer ? messages.length : 0}` +
-        (producer ? '' : ` (dry run, ${messages.length} would be sent)`));
+      log(`poll: rows read ${rows}, new messages ${producer ? 'sent' : 'printed'} ${messages.length}`);
     } catch (e) {
       log('poll error:', e.message);
     }
