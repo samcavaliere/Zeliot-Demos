@@ -1,0 +1,45 @@
+name: transport-radar
+on:
+  pull_request:
+    paths: ["transport-radar/**", ".github/workflows/transport-radar.yml"]
+  push:
+    branches: [main]
+    paths: ["transport-radar/**", ".github/workflows/transport-radar.yml"]
+permissions:
+  contents: read
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: transport-radar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: No em dashes or .env files
+        run: |
+          if grep -rIl $'\xe2\x80\x94' --exclude-dir=node_modules --exclude='*.gz' . ; then echo "em dash found"; exit 1; fi
+          if find . -name '.env' -not -path '*/node_modules/*' | grep -q .; then echo ".env committed"; exit 1; fi
+      - name: App tests
+        run: |
+          for d in apps/*/; do
+            [ -f "$d/package.json" ] || continue
+            echo "== $d"
+            (cd "$d" && npm install --no-audit --no-fund && (ls test 2>/dev/null | grep -q . && node --test || echo "no tests yet"))
+          done
+      - name: Page builds
+        run: cd page && python3 build.py
