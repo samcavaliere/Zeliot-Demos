@@ -32,7 +32,7 @@ jobs:
           python-version: "3.12"
       - name: No em dashes or .env files
         run: |
-          if grep -rIl $'\xe2\x80\x94' --exclude-dir=node_modules --exclude='*.gz' . ; then echo "em dash found"; exit 1; fi
+          if LC_ALL=C grep -rIl $'\xe2\x80\x94' --exclude-dir=node_modules --exclude='*.gz' . ; then echo "em dash found"; exit 1; fi
           if find . -name '.env' -not -path '*/node_modules/*' | grep -q .; then echo ".env committed"; exit 1; fi
       - name: App tests
         run: |

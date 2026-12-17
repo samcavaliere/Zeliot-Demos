@@ -13,7 +13,7 @@ data = ("<script>window.TOPO=" + open(atlas).read() + ";</script>\n<script>windo
         + open(os.path.join(here, "data", "snapshot.json")).read() + ";</script>\n<script>window.NA="
         + open(os.path.join(here, "data", "na-countries.json")).read() + ";</script>\n")
 page = src.replace("<!--DATA-->", data)
-assert "—" not in src, "no em dashes"
+assert "\u2014" not in src, "no em dashes"
 open(os.path.join(here, "corridor-radar.html"), "w").write(page)
 with open(os.path.join(here, "corridor-radar.html.gz"), "wb") as f:
     f.write(gzip.compress(page.encode(), 9, mtime=0))
