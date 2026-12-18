@@ -1,0 +1,12 @@
+{
+  "name": "transport-radar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Corridor Disruption Radar for Zeliot Condense",
+  "scripts": {
+    "sync-lib": "node scripts/sync-lib.js",
+    "sync-page": "node scripts/sync-page.js",
+    "test": "node scripts/test-all.js"
+  },
+  "engines": { "node": ">=20" }
+}

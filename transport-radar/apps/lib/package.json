@@ -1,0 +1,8 @@
+{
+  "name": "corridor-lib",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared code copied into each app by npm run sync-lib",
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" }
+}
