@@ -101,13 +101,63 @@
   .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   footer { padding: 10px 20px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--border); }
   code { color: #9fd1ff; }
+  .help-btn { margin-left: auto; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .help-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .help-overlay { position: fixed; inset: 0; background: rgba(5,9,18,0.72); display: none; align-items: center; justify-content: center; z-index: 100; padding: 24px; }
+  .help-overlay.open { display: flex; }
+  .help-modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; max-width: 640px; width: 100%; max-height: 86vh; overflow-y: auto; padding: 26px 30px; }
+  .help-modal h2 { margin: 0 0 10px; font-size: 19px; }
+  .help-modal h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 22px 0 8px; }
+  .help-modal p, .help-modal li { font-size: 13.5px; line-height: 1.6; color: var(--text); }
+  .help-modal ol, .help-modal ul { margin: 0; padding-left: 20px; }
+  .help-head { position: relative; }
+  .close-x { position: absolute; top: -6px; right: -10px; background: none; border: none; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1; padding: 4px; }
+  .close-x:hover { color: var(--text); }
+  .help-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+  .help-compare > div { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+  .help-compare .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
+  .help-try { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .help-try button { background: var(--panel-2); border: 1px solid var(--border); color: var(--accent); padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+  .help-try button:hover { border-color: var(--accent); }
+  .help-footer { margin-top: 22px; display: flex; justify-content: flex-end; }
+  .help-footer button { background: var(--accent); border: none; color: #04101f; font-weight: 600; padding: 8px 18px; border-radius: 6px; font-size: 13px; cursor: pointer; }
 </style>
 </head>
 <body>
 <header>
   <h1>IROP Recovery: Myopic vs Rolling Horizon</h1>
   <span class="sub">5 aircraft &middot; 29 flights &middot; 2 days &middot; 4 airports &middot; Condense demo</span>
+  <button id="helpBtn" class="help-btn" type="button">&#9432; How this demo works</button>
 </header>
+<div class="help-overlay" id="helpOverlay">
+  <div class="help-modal">
+    <div class="help-head">
+      <button class="close-x" id="helpClose" type="button" aria-label="Close">&times;</button>
+      <h2>What you're looking at</h2>
+      <p>When a flight is grounded, every downstream flight on that aircraft's rotation is at risk. This demo runs the same disruption through two recovery strategies and compares what each one produces.</p>
+    </div>
+    <h3>How to use it</h3>
+    <ol>
+      <li>Pick one or more flights to ground in the list on the left.</li>
+      <li>Set how long the aircraft is grounded.</li>
+      <li>Click <strong>Run Recovery</strong> and compare the two panels.</li>
+    </ol>
+    <h3>Myopic vs. rolling horizon</h3>
+    <div class="help-compare">
+      <div><div class="lbl">Myopic (single-day)</div>Re-optimizes only Day 1. It can look fine today and still leave Day 2 impossible to fly &mdash; it never sees it coming.</div>
+      <div><div class="lbl">Rolling horizon</div>Re-optimizes across both days at once, so it won't paint Day 2 into a corner to save Day 1.</div>
+    </div>
+    <h3>Reading a result panel</h3>
+    <p><strong>Day 1 cost</strong> and <strong>total delay</strong> are solver outputs; <strong>swaps</strong> counts aircraft re-assignments; <strong>cancellations</strong> counts flights the solver dropped. The banner at the top is the real test: <strong>feasible</strong> means every flight in the two-day plan can actually be flown back-to-back; <strong>infeasible</strong> means it can't, however good Day 1 looks.</p>
+    <h3>Try a scenario</h3>
+    <div class="help-try">
+      <button type="button" data-scenario="F401">F401 grounded</button>
+      <button type="button" data-scenario="F202">F202 grounded</button>
+      <button type="button" data-scenario="F202,F503">F202 + F503 grounded</button>
+    </div>
+    <div class="help-footer"><button id="helpGotIt" type="button">Got it</button></div>
+  </div>
+</div>
 <div class="layout">
   <div class="controls">
     <h2>1. Select flight(s) to ground</h2>
@@ -146,6 +196,7 @@
 </footer>
 <script>
 const state = { schedule: null, selected: [], latest: null };
+const BASE = location.pathname.endsWith('/') ? location.pathname.slice(0, -1) : location.pathname;
 
 function fmtTime(min) {
   const day = min >= 1440 ? 2 : 1;
@@ -155,7 +206,7 @@ function fmtTime(min) {
 }
 
 async function loadSchedule() {
-  const res = await fetch('/schedule');
+  const res = await fetch(BASE + '/schedule');
   state.schedule = await res.json();
   renderFlightList();
 }
@@ -202,7 +253,7 @@ async function runRecovery() {
   document.getElementById('runBtn').disabled = true;
   document.getElementById('runBtn').textContent = 'Solving...';
   try {
-    const res = await fetch('/disrupt', {
+    const res = await fetch(BASE + '/disrupt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ disruptions }),
@@ -230,7 +281,7 @@ function effectiveFlights(result) {
     const base = flightById(fid);
     touched.set(fid, { ...base, aircraft, dep: base.dep + (result.delays[fid] || 0), arr: base.dep + (result.delays[fid] || 0) + 70, moved: aircraft !== base.aircraft, cancelled: false });
   }
-  const cancelled = new Set(result.cancellations);
+  const cancelled = new Set(result.cancelledFlights || []);
   const out = [];
   for (const f of state.schedule.flights) {
     if (cancelled.has(f.id)) { out.push({ ...f, cancelled: true }); continue; }
@@ -298,6 +349,23 @@ function renderComparison(comparison) {
 }
 
 document.getElementById('runBtn').addEventListener('click', runRecovery);
+
+function openHelp() { document.getElementById('helpOverlay').classList.add('open'); }
+function closeHelp() { document.getElementById('helpOverlay').classList.remove('open'); try { localStorage.setItem('iropHelpSeen', '1'); } catch (e) {} }
+document.getElementById('helpBtn').addEventListener('click', openHelp);
+document.getElementById('helpClose').addEventListener('click', closeHelp);
+document.getElementById('helpGotIt').addEventListener('click', closeHelp);
+document.getElementById('helpOverlay').addEventListener('click', (e) => { if (e.target.id === 'helpOverlay') closeHelp(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHelp(); });
+document.querySelectorAll('.help-try button').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    state.selected = [];
+    btn.dataset.scenario.split(',').forEach(toggleFlight);
+    closeHelp();
+  });
+});
+try { if (!localStorage.getItem('iropHelpSeen')) openHelp(); } catch (e) { openHelp(); }
+
 loadSchedule();
 </script>
 </body>
