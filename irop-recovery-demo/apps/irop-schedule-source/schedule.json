@@ -1,0 +1,366 @@
+{
+  "airports": [
+    "WPG",
+    "YYC",
+    "YEG",
+    "YQR"
+  ],
+  "aircraft": [
+    {
+      "id": "A1",
+      "type": "A",
+      "maintCity": "WPG"
+    },
+    {
+      "id": "A2",
+      "type": "A",
+      "maintCity": "YQR"
+    },
+    {
+      "id": "A3",
+      "type": "A",
+      "maintCity": "YEG"
+    },
+    {
+      "id": "B1",
+      "type": "B",
+      "maintCity": "YQR"
+    },
+    {
+      "id": "B2",
+      "type": "B",
+      "maintCity": "YYC"
+    }
+  ],
+  "flights": [
+    {
+      "id": "F101",
+      "aircraft": "A1",
+      "type": "A",
+      "day": 1,
+      "from": "WPG",
+      "to": "YYC",
+      "dep": 360,
+      "arr": 430,
+      "seq": 0
+    },
+    {
+      "id": "F201",
+      "aircraft": "A2",
+      "type": "A",
+      "day": 1,
+      "from": "WPG",
+      "to": "YYC",
+      "dep": 360,
+      "arr": 430,
+      "seq": 0
+    },
+    {
+      "id": "F301",
+      "aircraft": "A3",
+      "type": "A",
+      "day": 1,
+      "from": "YEG",
+      "to": "WPG",
+      "dep": 360,
+      "arr": 430,
+      "seq": 0
+    },
+    {
+      "id": "F102",
+      "aircraft": "A1",
+      "type": "A",
+      "day": 1,
+      "from": "YYC",
+      "to": "YEG",
+      "dep": 480,
+      "arr": 550,
+      "seq": 1
+    },
+    {
+      "id": "F202",
+      "aircraft": "A2",
+      "type": "A",
+      "day": 1,
+      "from": "YYC",
+      "to": "YQR",
+      "dep": 480,
+      "arr": 550,
+      "seq": 1
+    },
+    {
+      "id": "F302",
+      "aircraft": "A3",
+      "type": "A",
+      "day": 1,
+      "from": "WPG",
+      "to": "YQR",
+      "dep": 480,
+      "arr": 550,
+      "seq": 1
+    },
+    {
+      "id": "F103",
+      "aircraft": "A1",
+      "type": "A",
+      "day": 1,
+      "from": "YEG",
+      "to": "WPG",
+      "dep": 600,
+      "arr": 670,
+      "seq": 2
+    },
+    {
+      "id": "F203",
+      "aircraft": "A2",
+      "type": "A",
+      "day": 1,
+      "from": "YQR",
+      "to": "WPG",
+      "dep": 600,
+      "arr": 670,
+      "seq": 2
+    },
+    {
+      "id": "F303",
+      "aircraft": "A3",
+      "type": "A",
+      "day": 1,
+      "from": "YQR",
+      "to": "YEG",
+      "dep": 600,
+      "arr": 670,
+      "seq": 2
+    },
+    {
+      "id": "F204",
+      "aircraft": "A2",
+      "type": "A",
+      "day": 1,
+      "from": "WPG",
+      "to": "YQR",
+      "dep": 720,
+      "arr": 790,
+      "seq": 3
+    },
+    {
+      "id": "F501",
+      "aircraft": "B2",
+      "type": "B",
+      "day": 1,
+      "from": "YYC",
+      "to": "YEG",
+      "dep": 1000,
+      "arr": 1070,
+      "seq": 0
+    },
+    {
+      "id": "F502",
+      "aircraft": "B2",
+      "type": "B",
+      "day": 1,
+      "from": "YEG",
+      "to": "YQR",
+      "dep": 1120,
+      "arr": 1190,
+      "seq": 1
+    },
+    {
+      "id": "F401",
+      "aircraft": "B1",
+      "type": "B",
+      "day": 1,
+      "from": "YQR",
+      "to": "WPG",
+      "dep": 1200,
+      "arr": 1270,
+      "seq": 0
+    },
+    {
+      "id": "F503",
+      "aircraft": "B2",
+      "type": "B",
+      "day": 1,
+      "from": "YQR",
+      "to": "YEG",
+      "dep": 1240,
+      "arr": 1310,
+      "seq": 2
+    },
+    {
+      "id": "F402",
+      "aircraft": "B1",
+      "type": "B",
+      "day": 1,
+      "from": "WPG",
+      "to": "YYC",
+      "dep": 1320,
+      "arr": 1390,
+      "seq": 1
+    },
+    {
+      "id": "F504",
+      "aircraft": "B2",
+      "type": "B",
+      "day": 1,
+      "from": "YEG",
+      "to": "YYC",
+      "dep": 1360,
+      "arr": 1430,
+      "seq": 3
+    },
+    {
+      "id": "F403",
+      "aircraft": "B1",
+      "type": "B",
+      "day": 1,
+      "from": "YYC",
+      "to": "YQR",
+      "dep": 1440,
+      "arr": 1510,
+      "seq": 2
+    },
+    {
+      "id": "F111",
+      "aircraft": "A1",
+      "type": "A",
+      "day": 2,
+      "from": "WPG",
+      "to": "YQR",
+      "dep": 1800,
+      "arr": 1870,
+      "seq": 0
+    },
+    {
+      "id": "F211",
+      "aircraft": "A2",
+      "type": "A",
+      "day": 2,
+      "from": "YQR",
+      "to": "WPG",
+      "dep": 1800,
+      "arr": 1870,
+      "seq": 0
+    },
+    {
+      "id": "F311",
+      "aircraft": "A3",
+      "type": "A",
+      "day": 2,
+      "from": "YEG",
+      "to": "WPG",
+      "dep": 1800,
+      "arr": 1870,
+      "seq": 0
+    },
+    {
+      "id": "F411",
+      "aircraft": "B1",
+      "type": "B",
+      "day": 2,
+      "from": "YQR",
+      "to": "YEG",
+      "dep": 1800,
+      "arr": 1870,
+      "seq": 0
+    },
+    {
+      "id": "F511",
+      "aircraft": "B2",
+      "type": "B",
+      "day": 2,
+      "from": "YYC",
+      "to": "WPG",
+      "dep": 1800,
+      "arr": 1870,
+      "seq": 0
+    },
+    {
+      "id": "F112",
+      "aircraft": "A1",
+      "type": "A",
+      "day": 2,
+      "from": "YQR",
+      "to": "YYC",
+      "dep": 1920,
+      "arr": 1990,
+      "seq": 1
+    },
+    {
+      "id": "F212",
+      "aircraft": "A2",
+      "type": "A",
+      "day": 2,
+      "from": "WPG",
+      "to": "YYC",
+      "dep": 1920,
+      "arr": 1990,
+      "seq": 1
+    },
+    {
+      "id": "F312",
+      "aircraft": "A3",
+      "type": "A",
+      "day": 2,
+      "from": "WPG",
+      "to": "YQR",
+      "dep": 1920,
+      "arr": 1990,
+      "seq": 1
+    },
+    {
+      "id": "F412",
+      "aircraft": "B1",
+      "type": "B",
+      "day": 2,
+      "from": "YEG",
+      "to": "WPG",
+      "dep": 1920,
+      "arr": 1990,
+      "seq": 1
+    },
+    {
+      "id": "F512",
+      "aircraft": "B2",
+      "type": "B",
+      "day": 2,
+      "from": "WPG",
+      "to": "YYC",
+      "dep": 1920,
+      "arr": 1990,
+      "seq": 1
+    },
+    {
+      "id": "F313",
+      "aircraft": "A3",
+      "type": "A",
+      "day": 2,
+      "from": "YQR",
+      "to": "YYC",
+      "dep": 2040,
+      "arr": 2110,
+      "seq": 2
+    },
+    {
+      "id": "F413",
+      "aircraft": "B1",
+      "type": "B",
+      "day": 2,
+      "from": "WPG",
+      "to": "YQR",
+      "dep": 2040,
+      "arr": 2110,
+      "seq": 2
+    }
+  ],
+  "constants": {
+    "blockMin": 70,
+    "cadenceMin": 120,
+    "minTurnMin": 45,
+    "day1Start": 360,
+    "day2Start": 1800,
+    "day2Midnight": 1440,
+    "maintEarliest": 1260,
+    "maintDurationMin": 240
+  }
+}

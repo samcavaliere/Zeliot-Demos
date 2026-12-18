@@ -1,0 +1,14 @@
+{
+  "name": "irop-recovery-solver",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dual-horizon (myopic vs rolling) aircraft recovery MIP, plus an independent feasibility checker",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "javascript-lp-solver": "0.4.24"
+  }
+}
