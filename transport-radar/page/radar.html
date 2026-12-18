@@ -4,97 +4,100 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Corridor Disruption Radar</title>
-<meta name="claude:search" content="A national transportation disruption map. Twelve US freight corridors are drawn as boundaries and scored 0 to 100 from live NWS alerts, METAR airport weather, FAA airport status, Amtrak train delays and state WZDx lane closures streamed through Condense. Shows live or recorded status, event volume counters, a ranked corridor list and the Condense pipeline.">
+<meta name="claude:search" content="A national transportation disruption map. Fifteen freight corridors across the US, Canada and Mexico are drawn as boundaries and scored 0 to 100 from live NWS alerts, METAR airport weather, FAA airport status, Amtrak train delays and state WZDx lane closures streamed through Condense. Shows live or recorded status, event volume counters, a ranked corridor list and the Condense pipeline, in a bright cobalt, white and sky-blue design.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: a freight ops desk screen, calm and exact, built to be shown live on a sales call.
-   PICTURE: the national map with 12 corridor boundaries coloured by disruption, the Condense pipeline beneath it.
-   LAYOUT: title row with live/recorded status, volume strip, map left with KPIs and ranked corridors right, pipeline band, notes. */
-:root{color-scheme:dark;--bg:#0b1433;--bg2:#101c44;--panel:#13214f;--line:#22316a;--ink:#eef2ff;--mute:#9aa6d1;--c2:#4fc1c6;--c3:#f7e463;--c4:#e8452c;
---ok:#3ee07a;--normal:#3fae6a;--watch:#f7e463;--disrupted:#ff8a3d;--severe:#e8452c;--wx:#a78bfa;--air:#4fc1c6;--rail:#f7e463;--hw:#ff8a3d}
+/* VOICE: a bright, modern freight ops board, built to pop on a sales call.
+   PICTURE: the North America map with 15 corridor boundaries in vivid level colours on a sky-blue sea.
+   LAYOUT: cobalt title band with live status, volume strip of bright tiles, map left with colour-block KPIs and ranked corridors right, pipeline band. */
+:root{color-scheme:light;--bg:#f3f6ff;--bg2:#ffffff;--panel:#ffffff;--line:#dfe5f5;--ink:#0d1026;--mute:#5a6285;--brand:#1f4bff;--brand2:#00c2ff;--c2:#1f4bff;--c3:#ffb400;--c4:#ff1f5a;
+--ok:#00c27a;--normal:#00b894;--watch:#ffb400;--disrupted:#ff6b1a;--severe:#ff1f5a;--wx:#8b5cf6;--air:#00b4ff;--rail:#ffb400;--hw:#ff6b1a;--sea:#cfe8ff;--land:#ffffff}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;margin:0;text-wrap:balance}
-h1{font-size:clamp(24px,3.1vw,38px);font-weight:800;line-height:1.08}
-h2{font-size:21px;font-weight:700;line-height:1.15}
-.wrap{max-width:1440px;margin:0 auto;padding:18px max(2.5vw,14px) 40px}
-header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:12px}
-.sub{color:var(--mute);margin:6px 0 0;max-width:76ch}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(26px,3.4vw,44px);font-weight:700;line-height:1.05}
+h2{font-size:22px;font-weight:700;line-height:1.15}
+.wrap{max-width:1480px;margin:0 auto;padding:0 max(2.5vw,16px) 40px}
+header{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between;margin:0 calc(-1*max(2.5vw,16px)) 18px;padding:26px max(2.5vw,16px) 24px;background:linear-gradient(120deg,#1f4bff,#0f8cff);color:#fff;border-radius:0 0 28px 28px}
+.sub{color:#dbe6ff;margin:8px 0 0;max-width:76ch}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.badge{display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:13.5px;font-weight:600;white-space:nowrap}
-.badge .dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
-.badge.live{border-color:#2f8f57;background:#0f2a2a}.badge.live .dot{background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:ping 1.6s infinite}
-.badge.rec{border-color:#8a7a2a;background:#2a2a1a}.badge.rec .dot{background:var(--c3)}
-.badge.stale{border-color:#8a3a2a;background:#2a1616}.badge.stale .dot{background:var(--c4)}
-.badge small{font-weight:500;color:var(--mute)}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);font-size:13.5px;font-weight:700;white-space:nowrap;color:#fff}
+.badge .dot{width:10px;height:10px;border-radius:50%;background:#fff}
+.badge.live{background:#00c27a;border-color:#00c27a}.badge.live .dot{background:#fff;box-shadow:0 0 0 0 #fff;animation:ping 1.6s infinite}
+.badge.rec{background:#ffb400;border-color:#ffb400;color:#2a1d00}.badge.rec .dot{background:#2a1d00}
+.badge.stale{background:#ff1f5a;border-color:#ff1f5a}.badge.stale .dot{background:#fff}
+.badge small{font-weight:500;color:inherit;opacity:.85}
 @keyframes ping{70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
-a.sw{color:var(--c2);font-size:13px;text-decoration:none;border-bottom:1px dashed var(--c2)}
-button{font:600 14px "Red Hat Text",sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:38px;padding:0 14px;cursor:pointer}
-button:hover{border-color:var(--c2)}button:focus-visible{outline:2px solid var(--c3);outline-offset:2px}
-button.on{background:#1d2f6e;border-color:var(--c2)}
+a.sw{color:#fff;font-size:13.5px;font-weight:600;text-decoration:none;border-bottom:2px solid #ffd84d}
+button{font:600 14px Inter,sans-serif;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:12px;min-height:40px;padding:0 14px;cursor:pointer}
+header button{background:#fff;color:var(--brand);border:0}
+button:hover{border-color:var(--brand)}button:focus-visible{outline:3px solid #ffd84d;outline-offset:2px}
+button.on{background:#eef2ff;border-color:var(--brand)}
 /* volume strip */
-.vol{display:grid;grid-template-columns:minmax(220px,auto) minmax(0,1fr) auto;gap:18px;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin-bottom:14px}
-.vol .big b{display:block;font:800 clamp(28px,3vw,40px)/1 "Red Hat Display",sans-serif;font-variant-numeric:tabular-nums}
+.vol{display:grid;grid-template-columns:minmax(220px,auto) minmax(0,1fr) auto;gap:18px;align-items:center;background:#fff;border-radius:22px;padding:16px 18px;margin-bottom:16px;box-shadow:0 10px 30px -18px rgba(31,75,255,.45)}
+.vol .big b{display:block;font:700 clamp(34px,3.6vw,52px)/1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;color:var(--brand)}
 .vol .big span{font-size:13px;color:var(--mute)}
-.rate{font:700 15px "Red Hat Display";color:var(--c2);margin-top:4px}
-.srcs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.src{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px 9px;font-size:12px}
+.rate{font:700 15px "Space Grotesk",system-ui,sans-serif;color:#ff1f5a;margin-top:4px}
+.srcs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.src{background:var(--bg);border-radius:12px;padding:6px 10px;font-size:12px}
 .src .h{display:flex;align-items:center;gap:6px;color:var(--mute)}
-.src .h i{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}
+.src .h i{width:8px;height:8px;border-radius:50%;background:#b8c0dd;flex:none}
 .src .h i.up{background:var(--ok)}.src .h i.idle{background:var(--c3)}.src .h i.down{background:var(--c4)}
-.src b{display:block;font:800 16px/1.15 "Red Hat Display";font-variant-numeric:tabular-nums}
-.src .bar{display:block;height:4px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}.src .bar i{display:block;height:100%;background:var(--c2)}
+.src b{display:block;font:700 17px/1.15 "Space Grotesk",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.src .bar{display:block;height:4px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}.src .bar i{display:block;height:100%;background:linear-gradient(90deg,#1f4bff,#00c2ff)}
 .src small{color:var(--mute)}
-.out{text-align:right}.out b{display:block;font:800 26px/1 "Red Hat Display";color:var(--c3);font-variant-numeric:tabular-nums}.out span{font-size:12.5px;color:var(--mute)}
-.top{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px}
-.mapbox{position:relative;align-self:start;background:var(--bg2);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.out{text-align:center;background:#ffb400;border-radius:18px;padding:12px 18px}.out b{display:block;font:700 34px/1 "Space Grotesk",system-ui,sans-serif;color:#2a1d00;font-variant-numeric:tabular-nums}.out span{font-size:12.5px;color:#4a3600;font-weight:600}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:16px}
+.mapbox{position:relative;align-self:start;background:var(--sea);border-radius:22px;overflow:hidden;box-shadow:0 14px 40px -22px rgba(31,75,255,.55)}
 #map{display:block;width:100%;height:auto;aspect-ratio:975/610;cursor:grab}
-.layers{position:absolute;left:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px}
-.layers button{min-height:32px;font-size:12.5px;padding:0 10px;background:rgba(11,20,51,.85)}
-.layers button i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:0}
-.legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12.5px;color:var(--mute);padding:8px 12px;border-top:1px solid var(--line)}
+.layers{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px}
+.layers button{min-height:34px;font-size:12.5px;padding:0 11px;background:rgba(255,255,255,.92);border:0;box-shadow:0 2px 8px rgba(13,16,38,.12)}
+.layers button.on{background:#0d1026;color:#fff}
+.layers button i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:12.5px;color:var(--ink);padding:9px 14px;background:#fff}
 .key{display:inline-flex;gap:6px;align-items:center}.key i{width:11px;height:11px;border-radius:3px;display:inline-block}
-.side{display:flex;flex-direction:column;gap:10px}
+.side{display:flex;flex-direction:column;gap:12px}
 .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 13px;text-align:left;font:inherit;color:inherit;min-height:0;cursor:pointer;display:block;width:100%}.kpi:hover{border-color:var(--c2)}.kpi em{display:block;font-style:normal;font-size:11.5px;color:var(--c2);margin-top:2px}
-.kpi b{display:block;font:800 26px/1.05 "Red Hat Display",sans-serif}
-.kpi span{font-size:12.5px;color:var(--mute)}
-.kpi.hot b{color:var(--disrupted)}
-.list{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 10px 4px;flex:1}
-.list h3{font-size:15px;display:flex;justify-content:space-between;margin:0 4px 6px}.list h3 small{font:500 12px "Red Hat Text";color:var(--mute)}
-.row{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:2px 8px;padding:7px 6px;border-top:1px solid var(--line);cursor:pointer;border-radius:8px}
-.row:hover,.row.sel{background:#1a2a62}
+.kpi{border:0;border-radius:18px;padding:12px 14px;text-align:left;font:inherit;color:#fff;min-height:0;cursor:pointer;display:block;width:100%;transition:transform .15s}
+.kpi:hover{transform:translateY(-2px)}.kpi em{display:block;font-style:normal;font-size:12px;font-weight:600;margin-top:4px;opacity:.85}
+.kpi b{display:block;font:700 34px/1.05 "Space Grotesk",sans-serif}
+.kpi span{font-size:12.5px;font-weight:600}
+.kpi[data-k=corr]{background:#ff1f5a}.kpi[data-k=faa]{background:#00b4ff}.kpi[data-k=rail]{background:#ffb400;color:#2a1d00}.kpi[data-k=road]{background:#ff6b1a}
+.list{background:#fff;border-radius:20px;padding:12px 12px 6px;flex:1;box-shadow:0 10px 30px -20px rgba(31,75,255,.45)}
+.list h3{font-size:16px;display:flex;justify-content:space-between;margin:0 4px 6px}.list h3 small{font:500 12px Inter,system-ui,sans-serif;color:var(--mute)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 38px;gap:3px 8px;padding:8px 8px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}
+.row:hover,.row.sel{background:#eef2ff}
 .row .nm{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .sc{font:800 17px "Red Hat Display";text-align:right;font-variant-numeric:tabular-nums}
+.row .sc{font:700 18px "Space Grotesk",system-ui,sans-serif;text-align:right;font-variant-numeric:tabular-nums}
 .row .meta{grid-column:1/3;display:flex;gap:5px;align-items:center;flex-wrap:wrap}
-.lvl{font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:6px;color:#0b1433}
-.chip{font-size:11px;padding:1px 6px;border-radius:6px;border:1px solid var(--line);color:var(--mute);font-variant-numeric:tabular-nums}
-.chip.hit{color:var(--ink)}
-.cmp{font-size:11px;font-weight:700;color:var(--c4)}
-.sbar{grid-column:1/3;height:5px;border-radius:3px;background:var(--line);overflow:hidden}.sbar i{display:block;height:100%}
-#card{position:absolute;right:12px;top:52px;width:min(360px,calc(100% - 24px));max-height:calc(100% - 64px);overflow:auto;background:rgba(11,20,51,.96);border:1px solid var(--c2);border-radius:14px;padding:14px;display:none;font-size:13.5px}
-#card h3{font-size:17px;padding-right:30px}#card .x{position:absolute;right:6px;top:6px;min-height:30px;padding:0 10px}
+.lvl{font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;color:#fff}
+.chip{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--bg);color:var(--mute);font-variant-numeric:tabular-nums}
+.chip.hit{color:var(--ink);background:#e3e9ff}
+.cmp{font-size:11px;font-weight:700;color:#ff1f5a}
+.sbar{grid-column:1/3;height:6px;border-radius:3px;background:var(--bg);overflow:hidden}.sbar i{display:block;height:100%;border-radius:3px}
+#card{position:absolute;right:12px;top:56px;width:min(360px,calc(100% - 24px));max-height:calc(100% - 70px);overflow:auto;background:#fff;border-radius:18px;padding:16px;display:none;font-size:13.5px;box-shadow:0 18px 40px -12px rgba(13,16,38,.35)}
+#card h3{font-size:18px;padding-right:30px}#card .x{position:absolute;right:8px;top:8px;min-height:32px;padding:0 10px}
 #card ul{list-style:none;padding:0;margin:8px 0 0}#card li{border-top:1px solid var(--line);padding:6px 0;display:flex;gap:8px;justify-content:space-between}
 #card li span:last-child{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
-.band{margin-top:16px;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px}
-.bandhead{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:baseline;margin-bottom:12px}
-.bandhead p{margin:0;color:var(--mute);font-size:14px;max-width:80ch}
+.band{margin:20px calc(-1*max(2.5vw,16px)) 0;background:#0d1026;color:#fff;padding:26px max(2.5vw,16px)}
+.bandhead{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.bandhead p{margin:0;color:#b9c1e6;font-size:14px;max-width:80ch}
 .pipe{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.3fr) minmax(0,1fr);gap:14px}
 .col{display:flex;flex-direction:column;gap:7px;justify-content:center}
-.node{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:7px 11px;font-size:13px;transition:border-color .2s,box-shadow .2s}
-.node small{display:block;color:var(--mute);font-size:11.5px}
-.node.flash{border-color:var(--c2);box-shadow:0 0 0 3px rgba(79,193,198,.25)}
-.runtime{border:1px solid var(--c2);border-radius:14px;padding:12px;background:linear-gradient(180deg,#132a5a,#0f1d48)}
-.runtime>h3{font-size:15px;margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}.runtime>h3 small{font:500 12px "Red Hat Text";color:var(--mute)}
+.node{background:#1a1f45;border-radius:12px;padding:8px 12px;font-size:13px;transition:box-shadow .2s}
+.node small{display:block;color:#b9c1e6;font-size:11.5px}
+.node.flash{box-shadow:0 0 0 3px #00c2ff}
+.runtime{align-self:start;border-radius:18px;padding:14px;background:linear-gradient(120deg,#1f4bff,#0f8cff)}
+.runtime>h3{font-size:16px;margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}.runtime>h3 small{font:500 12px Inter,system-ui,sans-serif;color:#dbe6ff}
 .stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.stage{background:rgba(11,20,51,.7);border:1px solid var(--line);border-radius:10px;padding:10px;transition:border-color .15s,background .15s}
-.stage b{display:block;font:700 14px "Red Hat Display"}.stage code{font-size:11px;color:var(--c2);word-break:break-all}
-.stage .n{display:block;font:800 22px/1.1 "Red Hat Display";margin-top:6px;font-variant-numeric:tabular-nums}
-.stage.flash{border-color:var(--c3);background:#1b2c66}
-.notes{color:var(--mute);font-size:13.5px;margin-top:16px}.notes summary{cursor:pointer;color:var(--ink);font-weight:600}
-#tip{position:fixed;pointer-events:none;background:#0b1433;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12.5px;display:none;z-index:9;max-width:280px}
-@media(max-width:1100px){.top{grid-template-columns:1fr}.vol{grid-template-columns:1fr}.out{text-align:left}.srcs{grid-template-columns:repeat(3,minmax(0,1fr))}.pipe{grid-template-columns:1fr}.col{flex-direction:row;flex-wrap:wrap}.col .node{flex:1 1 140px}}
+.stage{background:rgba(255,255,255,.14);border-radius:12px;padding:10px;transition:background .15s}
+.stage b{display:block;font:700 14px "Space Grotesk",system-ui,sans-serif}.stage code{font-size:11px;color:#ffd84d;word-break:break-all}
+.stage .n{display:block;font:700 24px/1.1 "Space Grotesk",system-ui,sans-serif;margin-top:6px;font-variant-numeric:tabular-nums}
+.stage.flash{background:rgba(255,216,77,.35)}
+.notes{color:var(--mute);font-size:13.5px;margin-top:18px}.notes summary{cursor:pointer;color:var(--ink);font-weight:600}
+#tip{position:fixed;pointer-events:none;background:#0d1026;color:#fff;border-radius:10px;padding:7px 10px;font-size:12.5px;display:none;z-index:9;max-width:280px}
+@media(max-width:1100px){.top{grid-template-columns:1fr}.vol{grid-template-columns:1fr}.srcs{grid-template-columns:repeat(3,minmax(0,1fr))}.pipe{grid-template-columns:1fr}.col{flex-direction:row;flex-wrap:wrap}.col .node{flex:1 1 140px}}
 @media(max-width:600px){.stages,.srcs{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -190,7 +193,7 @@ const FORCE_REC=Q.has("replay");
 const FEED_URL=Q.get("feed")||"feed";
 const POLL_MS=30000, STALE_MS=5*60000;
 const LV={Normal:"var(--normal)",Watch:"var(--watch)",Disrupted:"var(--disrupted)",Severe:"var(--severe)"};
-const LVH={Normal:"#3fae6a",Watch:"#f7e463",Disrupted:"#ff8a3d",Severe:"#e8452c"};
+const LVH={Normal:"#00b894",Watch:"#ffb400",Disrupted:"#ff6b1a",Severe:"#ff1f5a"};
 const SRC=[["nws","NWS alerts (US)","wx.alerts.raw"],["ec","Env. Canada alerts","wx.alerts.ca"],["smn","SMN alerts (MX)","wx.alerts.mx"],["metar","METAR, 3 countries","tr.metar.raw"],["faa","FAA status (US)","tr.air.status"],["amtrak","Amtrak","tr.rail.trains"],["via","VIA Rail","tr.rail.trains"],["wzdx","WZDx roads (US)","tr.road.events"],["drivebc","DriveBC roads","tr.road.events"],["opensky","OpenSky","tr.air.traffic"]];
 const fmt=n=>(n||0).toLocaleString("en-US");
 const tFmt=iso=>new Date(iso).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
@@ -201,19 +204,19 @@ const topo=window.TOPO;
 const counties=new Map(topojson.feature(topo,topo.objects.counties).features.map(f=>[f.id,f]));
 const proj=d3.geoConicEqualArea().parallels([20,60]).rotate([98,0]).fitExtent([[8,8],[967,602]],{type:"MultiPoint",coordinates:[[-128,51],[-124,46],[-58,47],[-66,45],[-101,18.5],[-86,21],[-118,32],[-80,25],[-97,56],[-123,49.4]]}), path=d3.geoPath(proj);
 const svg=d3.select("#map"), root=svg.append("g");
-root.append("rect").attr("x",-2000).attr("y",-2000).attr("width",5000).attr("height",5000).attr("fill","#091030");
-root.append("g").selectAll("path").data(window.NA.features).join("path").attr("d",path).attr("fill","#1b2c68").attr("stroke","#3a4f9e").attr("stroke-width",.7);
-root.append("path").datum(topojson.feature(topo,topo.objects.nation)).attr("d",path).attr("fill","#1b2c68").attr("stroke","#3a4f9e").attr("stroke-width",.7);
+root.append("rect").attr("x",-2000).attr("y",-2000).attr("width",5000).attr("height",5000).attr("fill","#cfe8ff");
+root.append("g").selectAll("path").data(window.NA.features).join("path").attr("d",path).attr("fill","#ffffff").attr("stroke","#9fc4ef").attr("stroke-width",.7);
+root.append("path").datum(topojson.feature(topo,topo.objects.nation)).attr("d",path).attr("fill","#ffffff").attr("stroke","#9fc4ef").attr("stroke-width",.7);
 const gAlert=root.append("g"), gCorr=root.append("g");
-root.append("path").datum(topojson.mesh(topo,topo.objects.states,(a,b)=>a!==b)).attr("d",path).attr("fill","none").attr("stroke","#33468f").attr("stroke-width",.5);
+root.append("path").datum(topojson.mesh(topo,topo.objects.states,(a,b)=>a!==b)).attr("d",path).attr("fill","none").attr("stroke","#d6e0f2").attr("stroke-width",.5);
 const gRoad=root.append("g"), gTrain=root.append("g"), gAir=root.append("g");
 let K=1;
 const zoom=d3.zoom().scaleExtent([1,14]).translateExtent([[-200,-200],[1175,810]]).on("zoom",e=>{K=e.transform.k;root.attr("transform",e.transform);resize()});
 svg.call(zoom);
 function resize(){gAir.selectAll("circle").attr("r",d=>ar(d)/K).attr("stroke-width",1.2/K);gTrain.selectAll("circle").attr("r",2.6/K);gRoad.selectAll("rect").attr("width",4/K).attr("height",4/K).attr("x",-2/K).attr("y",-2/K);gCorr.selectAll("path").attr("stroke-width",d=>(d.compound?2.2:1.2)/K)}
 const ar=a=>a.status!=="normal"?6:(a.flight_category==="IFR"||a.flight_category==="LIFR")?4.5:2.8;
-const acol=a=>({ground_stop:"#e8452c",closed:"#e8452c",ground_delay:"#ff8a3d",delay:"#f7e463"})[a.status]||(a.flight_category==="LIFR"||a.flight_category==="IFR"?"#5b8cff":"#7a86b8");
-const tcol=m=>m>=45?"#e8452c":m>=15?"#f7e463":"#3fae6a";
+const acol=a=>({ground_stop:"#ff1f5a",closed:"#ff1f5a",ground_delay:"#ff6b1a",delay:"#ffb400"})[a.status]||(a.flight_category==="LIFR"||a.flight_category==="IFR"?"#1f4bff":"#9aa6c8");
+const tcol=m=>m>=45?"#ff1f5a":m>=15?"#ffb400":"#00b894";
 const P=(lon,lat)=>proj([lon,lat]);
 const tip=$("#tip");
 function tipOn(sel,html){sel.on("mousemove",(e,d)=>{tip.innerHTML=html(d);tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-290)+"px";tip.style.top=(e.clientY+14)+"px"}).on("mouseleave",()=>tip.style.display="none")}
@@ -236,20 +239,20 @@ function draw(d){
   d.alerts.filter(a=>a.polygon&&a.polygon.length>2&&!(a.county_fips||[]).length).forEach((a,i)=>{const r=a.polygon.slice();if(r[0][0]!==r[r.length-1][0]||r[0][1]!==r[r.length-1][1])r.push(r[0]);
     let g={type:"Polygon",coordinates:[r]};if(d3.geoArea(g)>2*Math.PI)g={type:"Polygon",coordinates:[r.slice().reverse()]};
     af.push({f:"p"+i+a.event,ev:[a.event],g:{...g,properties:{name:a.office}},poly:true})});
-  gAlert.selectAll("path").data(af,x=>x.f).join("path").attr("d",x=>path(x.g)||"").attr("fill","#a78bfa").attr("fill-opacity",.38).attr("stroke","#c4b5fd").attr("stroke-opacity",.4).attr("stroke-width",.3)
+  gAlert.selectAll("path").data(af,x=>x.f).join("path").attr("d",x=>path(x.g)||"").attr("fill","#8b5cf6").attr("fill-opacity",.28).attr("stroke","#8b5cf6").attr("stroke-opacity",.4).attr("stroke-width",.3)
     .call(s=>tipOn(s,x=>`<b>${esc(x.g.properties.name)}${x.poly?"":" County"}</b><br>${[...new Set(x.ev)].map(esc).join("<br>")}`));
   // corridors
   const cg={type:"FeatureCollection",features:[]};
   gCorr.selectAll("path").data(C,c=>c.id).join("path")
     .attr("d",c=>path({type:"Polygon",coordinates:[ring(c.boundary)]}))
-    .attr("fill",c=>LVH[c.level]).attr("fill-opacity",c=>c.level==="Normal"?.12:.3)
+    .attr("fill",c=>LVH[c.level]).attr("fill-opacity",c=>c.level==="Normal"?.18:.4)
     .attr("stroke",c=>LVH[c.level]).attr("stroke-width",c=>(c.compound?2.2:1.2)/K)
     .attr("class",c=>c.compound?"pulse":null).style("cursor","pointer")
     .on("click",(e,c)=>pick(c.id))
     .call(s=>tipOn(s,c=>`<b>${esc(c.name)}</b><br>Score ${c.score}, ${c.level}${c.compound?", compound":""}`));
   // airports
   gAir.selectAll("circle").data(d.airports,a=>a.id).join("circle").attr("cx",a=>(P(a.lon,a.lat)||[-99])[0]).attr("cy",a=>(P(a.lon,a.lat)||[0,-99])[1])
-    .attr("fill",acol).attr("stroke","#0b1433")
+    .attr("fill",acol).attr("stroke","#ffffff")
     .call(s=>tipOn(s,a=>`<b>${esc(a.id.slice(1))}</b> ${esc(a.name)}<br>${a.status==="normal"?"No FAA program":esc(a.status.replace("_"," "))}${a.delay_max?`, delays up to ${a.delay_max} min`:""}<br>${esc(a.flight_category||"")}${(a.reasons||[]).length?"<br>"+a.reasons.map(esc).join("<br>"):""}`));
   gAir.selectAll("circle").sort((a,b)=>(a.status!=="normal")-(b.status!=="normal"));
   // trains
@@ -257,7 +260,7 @@ function draw(d){
     .call(s=>tipOn(s,t=>`<b>Train ${esc(t.train)}</b> ${esc(t.route)}<br>${t.minutes_late?t.minutes_late+" min late":"On time"}`));
   // roads
   gRoad.selectAll("rect").data(d.roads.filter(r=>P(r.lon,r.lat)),r=>r.id).join("rect").attr("transform",r=>{const p=P(r.lon,r.lat);return `translate(${p[0]},${p[1]}) rotate(45)`})
-    .attr("fill",r=>r.impact==="all-lanes-closed"?"#e8452c":"#ff8a3d")
+    .attr("fill",r=>r.impact==="all-lanes-closed"?"#ff1f5a":"#ff6b1a")
     .call(s=>tipOn(s,r=>`<b>${esc(r.road)}</b> ${r.impact==="all-lanes-closed"?"all lanes closed":"lanes closed"}<br>${esc(r.description)}`));
   resize();vis();
   // headline
