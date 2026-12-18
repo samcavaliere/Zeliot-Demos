@@ -1,0 +1,324 @@
+{
+ "events": [
+  {
+   "jurisdiction_url": "https://api.open511.gov.bc.ca/jurisdiction",
+   "url": "https://api.open511.gov.bc.ca/events/drivebc.ca/RIDE-102273",
+   "id": "drivebc.ca/RIDE-102273",
+   "headline": "CONSTRUCTION",
+   "status": "ACTIVE",
+   "created": "2026-09-11T08:50:09-07:00",
+   "updated": "2026-09-11T08:56:44-07:00",
+   "description": "Bridge construction from Gilbert Road, In Richmond to Dinsmore Bridge, In Richmond. Starting Mon Sep 14 until Thu Dec 31. From 10:00 PM to 6:00 AM PDT the next day, Monday to Thursday and Sunday. Bridge closed. Detour in effect. Watch for traffic control. Last update: September 11th, 2026 at 8:56am PDT. Bridge will be open to traffic during the day. Detour via No. 2 Rd. Bridge.",
+   "+ivr_message": "Bridge construction from Gilbert Road, In Richmond to Dinsmore Bridge, In Richmond. Starting Mon Sep 14 until Thu Dec 31. From 10:00 PM to 6:00 AM PDT the next day, Monday to Thursday and Sunday. Bridge closed. Detour in effect. Watch for traffic control. Last update: September 11th, 2026 at 8:56am PDT. Bridge will be open to traffic during the day. Detour via No. 2 Rd. Bridge.",
+   "+linear_reference_km": 0,
+   "schedule": {
+    "intervals": [
+     "2026-09-15T05:00/2026-12-31T14:00"
+    ]
+   },
+   "event_type": "CONSTRUCTION",
+   "event_subtypes": [
+    "ROAD_CONSTRUCTION"
+   ],
+   "severity": "MINOR",
+   "geography": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -123.15146,
+      49.18115
+     ],
+     [
+      -123.15117,
+      49.18082
+     ],
+     [
+      -123.15056,
+      49.18036
+     ],
+     [
+      -123.14991,
+      49.1798
+     ],
+     [
+      -123.14976,
+      49.17966
+     ],
+     [
+      -123.14772,
+      49.17784
+     ],
+     [
+      -123.14767,
+      49.17779
+     ]
+    ]
+   },
+   "roads": [
+    {
+     "name": "Other Roads",
+     "from": "Gilbert Road",
+     "direction": "BOTH",
+     "state": "CLOSED"
+    }
+   ],
+   "areas": [
+    {
+     "url": "http://www.geonames.org/8630136",
+     "name": "Lower Mainland District",
+     "id": "drivebc.ca/1"
+    }
+   ]
+  },
+  {
+   "jurisdiction_url": "https://api.open511.gov.bc.ca/jurisdiction",
+   "url": "https://api.open511.gov.bc.ca/events/drivebc.ca/RIDE-105567",
+   "id": "drivebc.ca/RIDE-105567",
+   "headline": "CONSTRUCTION",
+   "status": "ACTIVE",
+   "created": "2026-11-06T07:35:56-07:00",
+   "updated": "2026-11-06T07:38:50-07:00",
+   "description": "Seasonal shutdown from Big Bar Ferry. Starting 8:00 AM PCT on Friday November 6, 2026 until 8:00 AM PCT on Thursday April 1, 2027. Closed. Last update: November 6th, 2026 at 7:38am PCT. Big bar ferry out of service for the season and the aerial car is in service for foot traffic only.",
+   "+ivr_message": "Seasonal shutdown from Big Bar Ferry. Starting 8:00 AM PCT on Friday November 6, 2026 until 8:00 AM PCT on Thursday April 1, 2027. Closed. Last update: November 6th, 2026 at 7:38am PCT. Big bar ferry out of service for the season and the aerial car is in service for foot traffic only.",
+   "+linear_reference_km": 0,
+   "schedule": {
+    "intervals": [
+     "2026-11-06T15:00/2027-04-01T15:00"
+    ]
+   },
+   "event_type": "CONSTRUCTION",
+   "event_subtypes": [
+    "ALMOST_IMPASSABLE"
+   ],
+   "severity": "MINOR",
+   "geography": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -122.13208,
+      51.18371
+     ],
+     [
+      -122.13221,
+      51.18365
+     ],
+     [
+      -122.13315,
+      51.18326
+     ],
+     [
+      -122.13413,
+      51.18286
+     ],
+     [
+      -122.13418,
+      51.18283
+     ]
+    ]
+   },
+   "roads": [
+    {
+     "name": "Big Bar Ferry",
+     "from": "Big Bar Ferry",
+     "direction": "BOTH",
+     "state": "CLOSED"
+    }
+   ],
+   "areas": [
+    {
+     "url": "http://www.geonames.org/8630134",
+     "name": "Cariboo District",
+     "id": "drivebc.ca/7"
+    }
+   ]
+  },
+  {
+   "jurisdiction_url": "https://api.open511.gov.bc.ca/jurisdiction",
+   "url": "https://api.open511.gov.bc.ca/events/drivebc.ca/RIDE-100556",
+   "id": "drivebc.ca/RIDE-100556",
+   "headline": "CONSTRUCTION",
+   "status": "ACTIVE",
+   "created": "2026-07-15T13:37:20-07:00",
+   "updated": "2026-10-16T14:29:44-07:00",
+   "description": "Road construction from Highway 1, In Saanich and At Mckenzie Ave / Admirals Rd U/P to In View Royal and At West Burnside Rd U/P (Colwood Bridge). Starting Tue Jul 14. From 8:00 PM to 5:00 AM PDT the next day, weekdays. Watch for traffic control. Speed Limit restriction: 50 kmh. Last update: October 16th, 2026 at 2:29pm PDT. Bus on Shoulder project. No impact during day. Periodic night work with 5min stoppages.",
+   "+ivr_message": "Road construction from Highway 1, In Saanich and At Mckenzie Ave / Admirals Rd U/P to In View Royal and At West Burnside Rd U/P (Colwood Bridge). Starting Tue Jul 14. From 8:00 PM to 5:00 AM PDT the next day, weekdays. Watch for traffic control. Speed Limit restriction: 50 kmh. Last update: October 16th, 2026 at 2:29pm PDT. Bus on Shoulder project. No impact during day. Periodic night work with 5min stoppages.",
+   "+linear_reference_km": 0,
+   "schedule": {
+    "intervals": [
+     "2026-07-15T03:00/"
+    ]
+   },
+   "event_type": "CONSTRUCTION",
+   "event_subtypes": [
+    "PLANNED_EVENT"
+   ],
+   "severity": "MAJOR",
+   "geography": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -123.40498,
+      48.4598
+     ],
+     [
+      -123.41581,
+      48.46387
+     ],
+     [
+      -123.42616,
+      48.46403
+     ],
+     [
+      -123.43198,
+      48.46399
+     ],
+     [
+      -123.43805,
+      48.46303
+     ],
+     [
+      -123.4527,
+      48.46173
+     ]
+    ]
+   },
+   "roads": [
+    {
+     "name": "Highway 1",
+     "from": "Trans-Canada Highway",
+     "direction": "BOTH",
+     "state": "ALL_LANES_OPEN"
+    }
+   ],
+   "areas": [
+    {
+     "url": "http://www.geonames.org/8630140",
+     "name": "Vancouver Island District",
+     "id": "drivebc.ca/2"
+    }
+   ]
+  },
+  {
+   "jurisdiction_url": "https://api.open511.gov.bc.ca/jurisdiction",
+   "url": "https://api.open511.gov.bc.ca/events/drivebc.ca/RIDE-105212",
+   "id": "drivebc.ca/RIDE-105212",
+   "headline": "CONSTRUCTION",
+   "status": "ACTIVE",
+   "created": "2026-11-03T08:55:19-07:00",
+   "updated": "2026-12-07T07:37:57-07:00",
+   "description": "Road construction from Highway 3, 22km Southeast of Hope and In Sunshine Valley to 37km Southeast of Hope and At First Avalanche Gate. Starting 7:00 AM PCT on Tuesday November 3, 2026. From 7:00 AM to 3:00 PM PCT, Tuesday. Right lane closed. Last update: December 7th, 2026 at 7:37am PCT.",
+   "+ivr_message": "Road construction from Highway 3, 22km Southeast of Hope and In Sunshine Valley to 37km Southeast of Hope and At First Avalanche Gate. Starting 7:00 AM PCT on Tuesday November 3, 2026. From 7:00 AM to 3:00 PM PCT, Tuesday. Right lane closed. Last update: December 7th, 2026 at 7:37am PCT.",
+   "+linear_reference_km": 0,
+   "schedule": {
+    "intervals": [
+     "2026-11-03T14:00/"
+    ]
+   },
+   "event_type": "CONSTRUCTION",
+   "event_subtypes": [
+    "ROAD_CONSTRUCTION"
+   ],
+   "severity": "MINOR",
+   "geography": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -121.22578,
+      49.27221
+     ],
+     [
+      -121.19586,
+      49.26013
+     ],
+     [
+      -121.16893,
+      49.24822
+     ],
+     [
+      -121.12362,
+      49.23525
+     ],
+     [
+      -121.082,
+      49.21518
+     ],
+     [
+      -121.07217,
+      49.21391
+     ],
+     [
+      -121.06055,
+      49.2286
+     ]
+    ]
+   },
+   "roads": [
+    {
+     "name": "Highway 3",
+     "from": "Highway 3",
+     "direction": "W",
+     "state": "ALL_LANES_OPEN"
+    }
+   ],
+   "areas": [
+    {
+     "url": "http://www.geonames.org/8630136",
+     "name": "Lower Mainland District",
+     "id": "drivebc.ca/1"
+    }
+   ]
+  },
+  {
+   "jurisdiction_url": "https://api.open511.gov.bc.ca/jurisdiction",
+   "url": "https://api.open511.gov.bc.ca/events/drivebc.ca/RIDE-100481",
+   "id": "drivebc.ca/RIDE-100481",
+   "headline": "CONSTRUCTION",
+   "status": "ACTIVE",
+   "created": "2026-07-14T14:44:12-07:00",
+   "updated": "2026-09-15T20:06:44-07:00",
+   "description": "Rest area closed at Highway 1, Redgrave Rest Area. Starting Tue Jul 14. Last update: September 15th, 2026 at 9:06pm MDT. Redgrave rest area is permanently closed. New rest area will be built just west of the current location. Stay tuned for more updates as construction progresses.",
+   "+ivr_message": "Rest area closed at Highway 1, Redgrave Rest Area. Starting Tue Jul 14. Last update: September 15th, 2026 at 9:06pm MDT. Redgrave rest area is permanently closed. New rest area will be built just west of the current location. Stay tuned for more updates as construction progresses.",
+   "+linear_reference_km": 0,
+   "schedule": {
+    "intervals": [
+     "2026-07-14T21:44/"
+    ]
+   },
+   "event_type": "CONSTRUCTION",
+   "event_subtypes": [
+    "PLANNED_EVENT"
+   ],
+   "severity": "MINOR",
+   "geography": {
+    "type": "Point",
+    "coordinates": [
+     -117.28144803,
+     51.49118676
+    ]
+   },
+   "roads": [
+    {
+     "name": "Highway 1",
+     "from": "Trans-Canada Highway",
+     "direction": "BOTH",
+     "state": "ALL_LANES_OPEN"
+    }
+   ],
+   "areas": [
+    {
+     "url": "http://www.geonames.org/8630135",
+     "name": "Rocky Mountain District",
+     "id": "drivebc.ca/3"
+    }
+   ]
+  }
+ ],
+ "pagination": {
+  "offset": "0"
+ },
+ "meta": {
+  "url": "/events",
+  "up_url": "",
+  "version": "v1"
+ }
+}
