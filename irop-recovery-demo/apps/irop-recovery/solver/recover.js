@@ -32,6 +32,7 @@ function summarize(result, feasibility) {
     totalDelayMin,
     swaps,
     cancellations: result.cancellations.length,
+    cancelledFlights: result.cancellations,
     feasible: feasibility.feasible,
     violations: feasibility.violations,
     day2CascadeDelays: feasibility.day2CascadeDelays,
