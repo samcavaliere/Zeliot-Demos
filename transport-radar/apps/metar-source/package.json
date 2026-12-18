@@ -1,0 +1,14 @@
+{
+  "name": "corridor-metar-source",
+  "version": "1.0.0",
+  "description": "Condense input connector: airport METAR observations for corridor airports to Kafka",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node test.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "kafkajs": "2.2.4"
+  }
+}
