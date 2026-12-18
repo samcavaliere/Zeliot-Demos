@@ -1,0 +1,486 @@
+{
+ "road_event_feed_info": {
+  "publisher": "INDOTCastleRock",
+  "contact_name": "Ed Cox",
+  "contact_email": "ECOX@indot.in.gov",
+  "update_frequency": 60,
+  "update_date": "2026-12-18T03:36:28.895854Z",
+  "version": "4.0",
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "data_sources": [
+   {
+    "data_source_id": "CARS",
+    "organization_name": "INDOT",
+    "contact_name": "Ed Cox",
+    "contact_email": "ECOX@indot.in.gov",
+    "update_frequency": 60
+   }
+  ]
+ },
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "CARSy-21-1",
+   "type": "Feature",
+   "properties": {
+    "core_details": {
+     "data_source_id": "CARS",
+     "event_type": "work-zone",
+     "relationship": {
+      "children": [
+       "CARSy-21-D1",
+       "CARSy-21-D2"
+      ]
+     },
+     "road_names": [
+      "IN 109"
+     ],
+     "direction": "northbound",
+     "description": "Closed, Construction Work, All Lanes Blocked",
+     "update_date": "2026-09-17T20:52:35.265Z"
+    },
+    "beginning_milepost": 7.346508502960205,
+    "ending_milepost": 7.773142337799072,
+    "beginning_accuracy": "estimated",
+    "ending_accuracy": "estimated",
+    "start_date": "2026-07-17T10:00:00Z",
+    "end_date": "2026-12-30T05:00:00Z",
+    "start_date_accuracy": "estimated",
+    "end_date_accuracy": "estimated",
+    "vehicle_impact": "all-lanes-closed",
+    "location_method": "other",
+    "types_of_work": [
+     {
+      "type_name": "surface-work"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -85.601871,
+      39.880185
+     ],
+     [
+      -85.603035,
+      39.881184
+     ],
+     [
+      -85.604198,
+      39.882182
+     ],
+     [
+      -85.605357,
+      39.883124
+     ],
+     [
+      -85.606242,
+      39.883891
+     ],
+     [
+      -85.607246,
+      39.88475
+     ],
+     [
+      -85.607246,
+      39.88475
+     ]
+    ]
+   },
+   "bbox": [
+    39.8214995,
+    -85.77071169999999,
+    39.90202,
+    -85.60187122198654
+   ]
+  },
+  {
+   "id": "CARSy-3488",
+   "type": "Feature",
+   "properties": {
+    "core_details": {
+     "data_source_id": "CARS",
+     "event_type": "work-zone",
+     "road_names": [
+      "I-94"
+     ],
+     "direction": "westbound",
+     "description": "Construction Work, Reduced To Two Lanes",
+     "update_date": "2026-12-07T20:18:10.883Z"
+    },
+    "beginning_milepost": 35.0,
+    "ending_milepost": 37.0,
+    "beginning_accuracy": "estimated",
+    "ending_accuracy": "estimated",
+    "start_date": "2026-12-08T12:00:00Z",
+    "end_date": "2026-12-19T18:00:00Z",
+    "start_date_accuracy": "estimated",
+    "end_date_accuracy": "estimated",
+    "vehicle_impact": "some-lanes-closed",
+    "location_method": "other",
+    "types_of_work": [
+     {
+      "type_name": "surface-work"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -86.885913,
+      41.65807
+     ],
+     [
+      -86.877506,
+      41.658043
+     ],
+     [
+      -86.871061,
+      41.659684
+     ],
+     [
+      -86.866335,
+      41.663124
+     ],
+     [
+      -86.861345,
+      41.667532
+     ],
+     [
+      -86.855454,
+      41.672226
+     ],
+     [
+      -86.855074,
+      41.672418
+     ]
+    ]
+   },
+   "bbox": [
+    41.65800759098918,
+    -86.88591314753343,
+    41.67241780921511,
+    -86.8550742697938
+   ]
+  },
+  {
+   "id": "CARSy-3093-1",
+   "type": "Feature",
+   "properties": {
+    "core_details": {
+     "data_source_id": "CARS",
+     "event_type": "work-zone",
+     "road_names": [
+      "IN 25"
+     ],
+     "direction": "eastbound",
+     "description": "Lane Closed, Work On The Shoulder, Utility Work",
+     "update_date": "2026-10-29T12:06:37.041Z"
+    },
+    "beginning_milepost": 109.0621566772461,
+    "ending_milepost": 110.55912017822266,
+    "beginning_accuracy": "estimated",
+    "ending_accuracy": "estimated",
+    "start_date": "2026-12-14T13:00:00Z",
+    "end_date": "2026-12-21T21:00:00Z",
+    "start_date_accuracy": "estimated",
+    "end_date_accuracy": "estimated",
+    "vehicle_impact": "some-lanes-closed",
+    "location_method": "other",
+    "types_of_work": [
+     {
+      "type_name": "roadside-work"
+     },
+     {
+      "type_name": "below-road-work"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -86.077551,
+      41.172864
+     ],
+     [
+      -86.071549,
+      41.17294
+     ],
+     [
+      -86.065548,
+      41.173016
+     ],
+     [
+      -86.058364,
+      41.173096
+     ],
+     [
+      -86.05283,
+      41.173165
+     ],
+     [
+      -86.048758,
+      41.173216
+     ]
+    ]
+   },
+   "bbox": [
+    41.17286424794491,
+    -86.07755064977157,
+    41.17321554920544,
+    -86.0487584255294
+   ]
+  },
+  {
+   "id": "CARSy-1952-1",
+   "type": "Feature",
+   "properties": {
+    "core_details": {
+     "data_source_id": "CARS",
+     "event_type": "work-zone",
+     "road_names": [
+      "US 35"
+     ],
+     "direction": "northbound",
+     "description": "Lane Closed, Shoulder Closed, Work On Underground Cables",
+     "update_date": "2026-08-31T17:17:48.146Z"
+    },
+    "beginning_milepost": 124.66158294677734,
+    "ending_milepost": 125.68515014648438,
+    "beginning_accuracy": "estimated",
+    "ending_accuracy": "estimated",
+    "start_date": "2027-02-08T13:00:00Z",
+    "end_date": "2027-05-03T21:00:00Z",
+    "start_date_accuracy": "estimated",
+    "end_date_accuracy": "estimated",
+    "event_status": "planned",
+    "vehicle_impact": "some-lanes-closed",
+    "location_method": "other",
+    "types_of_work": [
+     {
+      "type_name": "below-road-work"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -86.282487,
+      40.722075
+     ],
+     [
+      -86.284493,
+      40.724495
+     ],
+     [
+      -86.28694,
+      40.726634
+     ],
+     [
+      -86.290565,
+      40.728678
+     ],
+     [
+      -86.293528,
+      40.729354
+     ],
+     [
+      -86.298334,
+      40.729419
+     ],
+     [
+      -86.298334,
+      40.729419
+     ]
+    ]
+   },
+   "bbox": [
+    40.722074662444875,
+    -86.2983344163345,
+    40.729423849417785,
+    -86.28248707102323
+   ]
+  },
+  {
+   "id": "CARSy-50-1",
+   "type": "Feature",
+   "properties": {
+    "core_details": {
+     "data_source_id": "CARS",
+     "event_type": "work-zone",
+     "road_names": [
+      "US 30"
+     ],
+     "direction": "eastbound",
+     "description": "Shoulder Closed, Speed Restriction, Construction Work",
+     "update_date": "2026-12-07T13:54:28.662Z"
+    },
+    "beginning_milepost": 141.84554290771484,
+    "ending_milepost": 141.84554290771484,
+    "beginning_accuracy": "estimated",
+    "ending_accuracy": "estimated",
+    "start_date": "2026-11-18T13:00:00Z",
+    "end_date": "2026-12-31T23:00:00Z",
+    "start_date_accuracy": "estimated",
+    "end_date_accuracy": "estimated",
+    "vehicle_impact": "unknown",
+    "location_method": "other",
+    "types_of_work": [
+     {
+      "type_name": "surface-work"
+     }
+    ]
+   },
+   "geometry": {
+    "type": "MultiPoint",
+    "coordinates": [
+     [
+      -84.975778,
+      41.058891
+     ]
+    ]
+   },
+   "bbox": [
+    41.05889054139186,
+    -84.97577810623285,
+    41.05889054139186,
+    -84.97577810623285
+   ]
+  },
+  {
+   "id": "CARSy-1935-D1",
+   "type": "Feature",
+   "properties": {
+    "core_details": {
+     "data_source_id": "CARS",
+     "event_type": "detour",
+     "relationship": {
+      "parents": [
+       "CARSy-1935-1",
+       "CARSy-1935-2"
+      ]
+     },
+     "road_names": [
+      ""
+     ],
+     "direction": "eastbound",
+     "description": "Road Closure",
+     "update_date": "2026-08-31T12:57:49.715Z"
+    },
+    "beginning_milepost": 57.876100574968255,
+    "ending_milepost": 58.907340252417114,
+    "start_date": "2026-09-14T11:00:00Z",
+    "end_date": "2030-07-04T08:20:00Z",
+    "start_date_accuracy": "estimated",
+    "end_date_accuracy": "estimated"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -86.525467,
+      40.0431
+     ],
+     [
+      -86.511478,
+      40.031721
+     ],
+     [
+      -86.501117,
+      40.031817
+     ],
+     [
+      -86.495907,
+      40.033794
+     ],
+     [
+      -86.496203,
+      40.039547
+     ],
+     [
+      -86.500787,
+      40.045848
+     ],
+     [
+      -86.50093,
+      40.046587
+     ]
+    ]
+   }
+  },
+  {
+   "id": "CARSy-3626-1",
+   "type": "Feature",
+   "properties": {
+    "core_details": {
+     "data_source_id": "CARS",
+     "event_type": "work-zone",
+     "road_names": [
+      "US 52"
+     ],
+     "direction": "eastbound",
+     "description": "Single Line Traffic Alternating Directions",
+     "update_date": "2026-12-16T14:58:36.630Z"
+    },
+    "beginning_milepost": 103.4005773364375,
+    "ending_milepost": 103.90096928355634,
+    "beginning_accuracy": "estimated",
+    "ending_accuracy": "estimated",
+    "start_date": "2027-01-05T12:00:00Z",
+    "end_date": "2027-01-22T22:00:00Z",
+    "start_date_accuracy": "estimated",
+    "end_date_accuracy": "estimated",
+    "event_status": "pending",
+    "vehicle_impact": "alternating-one-way",
+    "location_method": "other"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -85.837984,
+      39.708721
+     ],
+     [
+      -85.836972,
+      39.708465
+     ],
+     [
+      -85.835676,
+      39.708137
+     ],
+     [
+      -85.833731,
+      39.707644
+     ],
+     [
+      -85.831786,
+      39.707151
+     ],
+     [
+      -85.830052,
+      39.70672
+     ],
+     [
+      -85.828708,
+      39.706385
+     ],
+     [
+      -85.828708,
+      39.706385
+     ]
+    ]
+   },
+   "bbox": [
+    39.70638454683421,
+    -85.83798364863684,
+    39.70872129406949,
+    -85.82870769200396
+   ]
+  }
+ ]
+}

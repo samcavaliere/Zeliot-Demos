@@ -1,0 +1,564 @@
+{
+ "road_event_feed_info": {
+  "$id": "1",
+  "publisher": "NEC DOT",
+  "update_date": "2026-12-18T03:36:28.8357749+00:00",
+  "version": "4.2",
+  "data_sources": [
+   {
+    "data_source_id": "NEC DOT",
+    "organization_name": "NEC DOT",
+    "contact_name": "PLACEHOLDER",
+    "contact_email": "PLACEHOLDER",
+    "update_date": "2026-12-18T03:36:28.8357749+00:00"
+   }
+  ]
+ },
+ "feed_info": {
+  "publisher": "NEC DOT",
+  "update_date": "2026-12-18T03:36:28.8357749+00:00",
+  "version": "4.2",
+  "data_sources": [
+   {
+    "data_source_id": "NEC DOT",
+    "organization_name": "NEC DOT",
+    "contact_name": "PLACEHOLDER",
+    "contact_email": "PLACEHOLDER",
+    "update_date": "2026-12-18T03:36:28.8357749+00:00"
+   }
+  ]
+ },
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "properties": {
+    "beginning_accuracy": "estimated",
+    "is_start_position_verified": false,
+    "ending_accuracy": "estimated",
+    "is_end_position_verified": false,
+    "start_date": "2026-11-13T15:00:00+00:00",
+    "end_date": "2027-04-30T13:00:00+00:00",
+    "start_date_accuracy": "estimated",
+    "is_start_date_verified": false,
+    "end_date_accuracy": "estimated",
+    "is_end_date_verified": false,
+    "vehicle_impact": "all-lanes-closed",
+    "location_method": "unknown",
+    "impacted_cds_curb_zones": [],
+    "restrictions": [],
+    "types_of_work": [],
+    "lanes": [
+     {
+      "order": 1,
+      "status": "closed",
+      "type": "general",
+      "restrictions": []
+     },
+     {
+      "order": 2,
+      "status": "open",
+      "type": "median",
+      "restrictions": []
+     },
+     {
+      "order": 3,
+      "status": "closed",
+      "type": "general",
+      "restrictions": []
+     }
+    ],
+    "core_details": {
+     "data_source_id": "NEC DOT",
+     "event_type": "work-zone",
+     "related_road_events": [],
+     "road_names": [
+      "Cathedral Ledge Rd"
+     ],
+     "direction": "westbound",
+     "description": "Seasonal Road Closure: Conway - Bartlett, Cathedral Ledge Rd is closed for the winter season. ",
+     "creation_date": "2026-11-16T14:04:57+00:00",
+     "update_date": "2026-11-16T14:05:32+00:00"
+    }
+   },
+   "id": "NH26-005924:em:event:NewHampshire:NH26-005924:em:event:NewHampshire",
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -71.162519,
+      44.06261
+     ],
+     [
+      -71.167413,
+      44.068578
+     ],
+     [
+      -71.171557,
+      44.068612
+     ],
+     [
+      -71.172253,
+      44.066585
+     ],
+     [
+      -71.169904,
+      44.065524
+     ],
+     [
+      -71.167196,
+      44.063156
+     ]
+    ]
+   },
+   "bbox": [
+    -71.172559,
+    44.06261,
+    -71.162519,
+    44.069099
+   ]
+  },
+  {
+   "properties": {
+    "beginning_accuracy": "estimated",
+    "is_start_position_verified": false,
+    "ending_accuracy": "estimated",
+    "is_end_position_verified": false,
+    "start_date": "2026-09-28T13:00:00+00:00",
+    "end_date": "2028-10-01T19:00:00+00:00",
+    "start_date_accuracy": "estimated",
+    "is_start_date_verified": false,
+    "end_date_accuracy": "estimated",
+    "is_end_date_verified": false,
+    "vehicle_impact": "some-lanes-closed",
+    "location_method": "unknown",
+    "impacted_cds_curb_zones": [],
+    "restrictions": [],
+    "types_of_work": [],
+    "lanes": [
+     {
+      "order": 1,
+      "status": "closed",
+      "type": "general",
+      "restrictions": []
+     },
+     {
+      "order": 2,
+      "status": "open",
+      "type": "general",
+      "restrictions": []
+     },
+     {
+      "order": 3,
+      "status": "open",
+      "type": "shoulder",
+      "restrictions": []
+     }
+    ],
+    "core_details": {
+     "data_source_id": "NEC DOT",
+     "event_type": "work-zone",
+     "related_road_events": [],
+     "road_names": [
+      "I-89"
+     ],
+     "direction": "northbound",
+     "description": "TRAFFIC ALERT: I-89 at the Exit 14 interchange in South Burlington will have daily lane closures in both the northbound and southbound directions. Motorists should expect lane closures Monday through Friday, from 9:00 AM to 3:00 PM. Use caution and be alert when traveling through the work zone. Delays may be expected. ",
+     "creation_date": "2026-09-30T10:35:14+00:00",
+     "update_date": "2026-09-30T12:59:59+00:00"
+    }
+   },
+   "id": "VT26-001772:em:event:Vermont:VT26-001772:em:event:Vermont",
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -73.185483,
+      44.465518
+     ],
+     [
+      -73.185257,
+      44.467074
+     ],
+     [
+      -73.184885,
+      44.468431
+     ],
+     [
+      -73.184324,
+      44.469789
+     ],
+     [
+      -73.183648,
+      44.470991
+     ],
+     [
+      -73.182711,
+      44.472215
+     ],
+     [
+      -73.182546,
+      44.4724
+     ]
+    ]
+   },
+   "bbox": [
+    -73.185483,
+    44.465518,
+    -73.182546,
+    44.4724
+   ]
+  },
+  {
+   "properties": {
+    "beginning_accuracy": "estimated",
+    "is_start_position_verified": false,
+    "ending_accuracy": "estimated",
+    "is_end_position_verified": false,
+    "start_date": "2026-04-13T11:00:00+00:00",
+    "end_date": "2027-05-31T21:00:00+00:00",
+    "start_date_accuracy": "estimated",
+    "is_start_date_verified": false,
+    "end_date_accuracy": "estimated",
+    "is_end_date_verified": false,
+    "vehicle_impact": "some-lanes-closed",
+    "location_method": "unknown",
+    "impacted_cds_curb_zones": [],
+    "restrictions": [],
+    "types_of_work": [],
+    "lanes": [
+     {
+      "order": 1,
+      "status": "closed",
+      "type": "general",
+      "restrictions": []
+     },
+     {
+      "order": 2,
+      "status": "closed",
+      "type": "shoulder",
+      "restrictions": []
+     },
+     {
+      "order": 3,
+      "status": "open",
+      "type": "median",
+      "restrictions": []
+     },
+     {
+      "order": 4,
+      "status": "open",
+      "type": "shoulder",
+      "restrictions": []
+     },
+     {
+      "order": 5,
+      "status": "open",
+      "type": "general",
+      "restrictions": []
+     }
+    ],
+    "core_details": {
+     "data_source_id": "NEC DOT",
+     "event_type": "work-zone",
+     "related_road_events": [],
+     "road_names": [
+      "US-5"
+     ],
+     "direction": "northbound",
+     "description": "TRAFFIC ALERT: Bridge maintenance on US 5 Barnet approximately 1.9 miles north of I-91 exit 18. A temporary traffic signal will be installed and US5 will be reduced to one-lane for the duration of the project with a 14-foot lane restriction. Please stay alert and go slow through the area. Workers and equipment in and about the roadway.",
+     "creation_date": "2026-04-07T13:38:15+00:00",
+     "update_date": "2026-04-13T10:59:59+00:00"
+    }
+   },
+   "id": "VT26-000434:em:event:Vermont:VT26-000434:em:event:Vermont",
+   "type": "Feature",
+   "geometry": {
+    "type": "MultiPoint",
+    "coordinates": [
+     [
+      -72.035646,
+      44.311852
+     ],
+     [
+      -72.035767,
+      44.311627
+     ]
+    ]
+   },
+   "bbox": [
+    -72.035767,
+    44.311627,
+    -72.035646,
+    44.311852
+   ]
+  },
+  {
+   "properties": {
+    "beginning_accuracy": "estimated",
+    "is_start_position_verified": false,
+    "ending_accuracy": "estimated",
+    "is_end_position_verified": false,
+    "start_date": "2026-12-17T12:00:00+00:00",
+    "end_date": "2026-12-17T21:00:00+00:00",
+    "start_date_accuracy": "estimated",
+    "is_start_date_verified": false,
+    "end_date_accuracy": "estimated",
+    "is_end_date_verified": false,
+    "vehicle_impact": "some-lanes-closed",
+    "location_method": "unknown",
+    "impacted_cds_curb_zones": [],
+    "restrictions": [],
+    "types_of_work": [],
+    "lanes": [
+     {
+      "order": 1,
+      "status": "open",
+      "type": "shoulder",
+      "restrictions": []
+     },
+     {
+      "order": 2,
+      "status": "open",
+      "type": "general",
+      "restrictions": []
+     },
+     {
+      "order": 3,
+      "status": "open",
+      "type": "general",
+      "restrictions": []
+     },
+     {
+      "order": 4,
+      "status": "closed",
+      "type": "general",
+      "restrictions": []
+     },
+     {
+      "order": 5,
+      "status": "closed",
+      "type": "shoulder",
+      "restrictions": []
+     }
+    ],
+    "core_details": {
+     "data_source_id": "NEC DOT",
+     "event_type": "work-zone",
+     "related_road_events": [],
+     "road_names": [
+      "I 95"
+     ],
+     "direction": "northbound",
+     "description": "On Thursday, December 17, there will be a northbound right lane closure from mile 19 in Wells to mile 23 in Kennebunk from 7AM to 4PM for VMS board relocation. Speeds will be reduced to 60mph in the work zone.\r\n",
+     "creation_date": "2026-12-17T11:38:09.118+00:00",
+     "update_date": "2026-12-17T12:00:00.00896+00:00"
+    }
+   },
+   "id": "ME26-004067:em:event:Maine:ME26-004067:em:event:Maine",
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -70.604075,
+      43.33033
+     ],
+     [
+      -70.598897,
+      43.33967
+     ],
+     [
+      -70.591563,
+      43.352856
+     ],
+     [
+      -70.584928,
+      43.364754
+     ],
+     [
+      -70.578114,
+      43.377015
+     ],
+     [
+      -70.574277,
+      43.383951
+     ],
+     [
+      -70.572432,
+      43.387258
+     ]
+    ]
+   },
+   "bbox": [
+    -70.604075,
+    43.33033,
+    -70.572432,
+    43.387258
+   ]
+  },
+  {
+   "properties": {
+    "beginning_accuracy": "estimated",
+    "is_start_position_verified": false,
+    "ending_accuracy": "estimated",
+    "is_end_position_verified": false,
+    "start_date": "2026-10-01T10:00:00+00:00",
+    "end_date": "2028-10-15T22:00:00+00:00",
+    "start_date_accuracy": "estimated",
+    "is_start_date_verified": false,
+    "end_date_accuracy": "estimated",
+    "is_end_date_verified": false,
+    "vehicle_impact": "all-lanes-open",
+    "location_method": "unknown",
+    "impacted_cds_curb_zones": [],
+    "restrictions": [],
+    "types_of_work": [],
+    "lanes": [
+     {
+      "order": 1,
+      "status": "open",
+      "type": "general",
+      "restrictions": []
+     },
+     {
+      "order": 2,
+      "status": "open",
+      "type": "general",
+      "restrictions": []
+     }
+    ],
+    "core_details": {
+     "data_source_id": "NEC DOT",
+     "event_type": "work-zone",
+     "related_road_events": [],
+     "road_names": [
+      "I-91"
+     ],
+     "direction": "northbound",
+     "description": "CONSTRUCTION: I-91 Northbound mile markers 89.8 to 91.5 in Fairlee. Replacement of bridges 55-2 and 55-3 with a precast concrete structure and construction of temporary crossovers, along with related approach roadway and channel work, surface preparation, milling, and paving.",
+     "creation_date": "2026-11-17T14:27:22+00:00",
+     "update_date": "2026-11-17T14:39:02+00:00"
+    }
+   },
+   "id": "VT26-002011:em:event:Vermont:VT26-002011:em:event:Vermont",
+   "type": "Feature",
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -72.174258,
+      43.887844
+     ],
+     [
+      -72.171874,
+      43.892481
+     ],
+     [
+      -72.167631,
+      43.896334
+     ],
+     [
+      -72.162231,
+      43.89898
+     ],
+     [
+      -72.156441,
+      43.901647
+     ],
+     [
+      -72.152028,
+      43.905014
+     ]
+    ]
+   },
+   "bbox": [
+    -72.174258,
+    43.887844,
+    -72.152028,
+    43.905014
+   ]
+  },
+  {
+   "properties": {
+    "beginning_accuracy": "estimated",
+    "is_start_position_verified": false,
+    "ending_accuracy": "estimated",
+    "is_end_position_verified": false,
+    "start_date": "2026-02-16T12:00:00+00:00",
+    "end_date": "2027-04-02T20:00:00+00:00",
+    "start_date_accuracy": "estimated",
+    "is_start_date_verified": false,
+    "end_date_accuracy": "estimated",
+    "is_end_date_verified": false,
+    "vehicle_impact": "unknown",
+    "location_method": "unknown",
+    "impacted_cds_curb_zones": [],
+    "restrictions": [],
+    "types_of_work": [],
+    "lanes": [
+     {
+      "order": 1,
+      "status": "open",
+      "type": "general",
+      "restrictions": []
+     },
+     {
+      "order": 2,
+      "status": "open",
+      "type": "shoulder",
+      "restrictions": []
+     },
+     {
+      "order": 3,
+      "status": "open",
+      "type": "median",
+      "restrictions": []
+     },
+     {
+      "order": 4,
+      "status": "open",
+      "type": "shoulder",
+      "restrictions": []
+     },
+     {
+      "order": 5,
+      "status": "open",
+      "type": "general",
+      "restrictions": []
+     }
+    ],
+    "core_details": {
+     "data_source_id": "NEC DOT",
+     "event_type": "work-zone",
+     "related_road_events": [],
+     "road_names": [
+      "ME-26"
+     ],
+     "direction": "northbound",
+     "description": "Oxford, RT 26 at Oxford Lawn and Garden, Road Maintenance, reduced to one lane. Use Caution",
+     "creation_date": "2026-02-08T11:03:32+00:00",
+     "update_date": "2026-02-16T12:00:00+00:00"
+    }
+   },
+   "id": "ME26-000540:em:event:Maine:ME26-000540:em:event:Maine",
+   "type": "Feature",
+   "geometry": {
+    "type": "MultiPoint",
+    "coordinates": [
+     [
+      -70.491409,
+      44.156834
+     ]
+    ]
+   },
+   "bbox": [
+    -70.491409,
+    44.156834,
+    -70.491409,
+    44.156834
+   ]
+  }
+ ]
+}

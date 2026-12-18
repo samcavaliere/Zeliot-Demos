@@ -1,0 +1,15 @@
+{
+  "name": "corridor-road-events-source",
+  "version": "1.0.0",
+  "description": "Condense input connector: active lane closures from state WZDx feeds and DriveBC Open511 to Kafka",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test",
+    "capture": "node capture.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "kafkajs": "2.2.4"
+  }
+}
