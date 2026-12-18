@@ -1,8 +1,11 @@
-// Copy the built page into the corridor-radar app so its Docker build includes it.
+// Copy the built page and corridors.json into the corridor-radar app so its Docker build includes them.
+// (corridors.json is the fallback when CORRIDORS_URL cannot be reached.)
 const fs = require("fs");
 const path = require("path");
-const from = path.join(__dirname, "..", "page", "corridor-radar.html.gz");
-const dir = path.join(__dirname, "..", "apps", "corridor-radar");
+const root = path.join(__dirname, "..");
+const dir = path.join(root, "apps", "corridor-radar");
 if (!fs.existsSync(dir)) { console.log("apps/corridor-radar does not exist yet, nothing to sync"); process.exit(0); }
-fs.copyFileSync(from, path.join(dir, "corridor-radar.html.gz"));
-console.log("synced page into apps/corridor-radar");
+for (const [from, to] of [["page/corridor-radar.html.gz", "corridor-radar.html.gz"], ["corridors.json", "corridors.json"]]) {
+  fs.copyFileSync(path.join(root, from), path.join(dir, to));
+  console.log("synced %s into apps/corridor-radar", from);
+}

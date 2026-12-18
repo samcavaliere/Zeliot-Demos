@@ -108,7 +108,7 @@ function parseEc(payload, now, ingestedAt) {
         source: 'ec',
         id: String(f.id),
         event: p.alert_name_en || null,
-        office: `Environment Canada, ${p.province || ''} ${p.feature_name_en || ''}`.replace(/\s+/g, ' ').trim(),
+        office: `Environment Canada, ${p.feature_name_en || ''} ${p.province || ''}`.replace(/\s+/g, ' ').trim(),
         polygon: ring,
         ends: p.event_end_datetime || null,
         county_fips: [],
