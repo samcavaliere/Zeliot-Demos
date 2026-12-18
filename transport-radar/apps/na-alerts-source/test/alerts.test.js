@@ -48,7 +48,7 @@ test('Environment Canada: fields follow SPEC.md', () => {
   assert.ok(a.polygon.length <= MAX_POINTS && closed(a.polygon));
   assert.ok(a.polygon.every(([lon, lat]) => lon < -50 && lat > 40)); // [lon, lat] order, Canada
   assert.deepStrictEqual(a.county_fips, []);
-  assert.match(a.office, /^Environment Canada, [A-Z]{2} /);
+  assert.match(a.office, /^Environment Canada, .+ [A-Z]{2}$/); // area name, then province, as on the recorded page
   assert.strictEqual(a.ends, '2026-12-18T18:00:00.000Z');
   assert.ok(a.lat > 40 && a.lon < -50);
   assert.strictEqual(a.ingested_at, 'ing');

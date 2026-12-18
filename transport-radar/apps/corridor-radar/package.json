@@ -1,0 +1,15 @@
+{
+  "name": "corridor-radar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Condense transform: scores 15 freight corridors from weather, air, rail and highway feeds, serves the map page and /feed",
+  "main": "index.js",
+  "scripts": {
+    "start": "node --max-old-space-size=160 index.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "kafkajs": "2.2.4"
+  }
+}
