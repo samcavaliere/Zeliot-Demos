@@ -2,65 +2,44 @@
 // corridor-metar-source: polls aviationweather.gov METARs for every airport in corridors.json
 // and publishes new observations to Kafka. Kafka settings come only from environment fields.
 
-const { kafkaConfig } = require('./kafka');
-const UA = 'condense-transport-radar-demo';
-const DEFAULT_CORRIDORS_URL =
-  'https://raw.githubusercontent.com/samcavaliere/Zeliot-Demos/claude/project-thread-szc4gb/transport-radar/corridors.json';
-const METAR_URL = 'https://aviationweather.gov/api/data/metar';
-const CORRIDOR_CACHE_MS = 60 * 60 * 1000;
-const CHUNK = 40;  // station ids per request, keeps the URL short
+const { createProducer, env, logEnvRead, pollForever } = require('./lib/kafka');
+const { startServer, httpGet } = require('./lib/http');
+const { loadCorridors } = require('./lib/corridors');
 
-const ENV_NAMES = [
-  'KAFKA_BROKERS', 'KAFKA_USERNAME', 'KAFKA_PASSWORD', 'KAFKA_SASL_MECHANISM',
-  'OUTPUT_TOPIC', 'POLL_SECONDS', 'CORRIDORS_URL',
-];
+const METAR_URL = 'https://aviationweather.gov/api/data/metar';
+const CHUNK = 40; // station ids per request, keeps the URL short
+const MAX_SEEN = 50000;
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
-async function getJson(url, attempt = 1) {
-  const res = await fetch(url, {
-    headers: { 'User-Agent': UA, Accept: 'application/json' },
-    signal: AbortSignal.timeout(30000),
-  });
-  if (res.status >= 500 && attempt < 3) {
-    await new Promise((r) => setTimeout(r, 2000 * attempt));
-    return getJson(url, attempt + 1);
+// GET one METAR request. 204 or an empty body means no rows. Retries 5xx twice.
+async function getRows(url, attempt = 1) {
+  let res;
+  try {
+    res = await httpGet(url, { timeoutMs: 30000, headers: { Accept: 'application/json' } });
+  } catch (e) {
+    const m = /HTTP (\d+)/.exec(e.message);
+    if (m && Number(m[1]) >= 500 && attempt < 3) {
+      await new Promise((r) => setTimeout(r, 2000 * attempt));
+      return getRows(url, attempt + 1);
+    }
+    throw e;
   }
   if (res.status === 204) return [];
-  if (!res.ok) throw new Error(`HTTP ${res.status} from ${url.split('?')[0]}`);
   const text = await res.text();
   return text.trim() ? JSON.parse(text) : [];
 }
 
-// ---- corridor file (cached one hour) ----
-let corridorCache = { at: 0, stations: [] };
-async function stationList(corridorsUrl) {
-  if (Date.now() - corridorCache.at < CORRIDOR_CACHE_MS && corridorCache.stations.length) {
-    return corridorCache.stations;
-  }
-  try {
-    const data = await getJson(corridorsUrl);
-    const stations = Object.keys(data.airports || {});
-    if (!stations.length) throw new Error('no airports in corridors file');
-    corridorCache = { at: Date.now(), stations };
-    log(`corridors loaded: ${stations.length} airports`);
-  } catch (e) {
-    if (!corridorCache.stations.length) throw e;
-    log('corridors refresh failed, using cached list:', e.message);
-  }
-  return corridorCache.stations;
-}
-
-// ---- mapping ----
 function lowestCeilingFt(clouds) {
   if (!Array.isArray(clouds)) return null;
   const bases = clouds
-    .filter((c) => (c.cover === 'BKN' || c.cover === 'OVC') && Number.isFinite(c.base))
+    .filter((c) => c && (c.cover === 'BKN' || c.cover === 'OVC') && Number.isFinite(c.base))
     .map((c) => c.base);
   return bases.length ? Math.min(...bases) : null;
 }
 
 function toMessage(o, ingestedAt) {
+  if (!o || typeof o !== 'object') return null;
   const station = o.icaoId;
   const obs = o.obsTime != null ? new Date(Number(o.obsTime) * 1000) : null;
   if (!station || !obs || isNaN(obs)) return null;
@@ -85,24 +64,25 @@ function toMessage(o, ingestedAt) {
   };
 }
 
-async function fetchObservations(stations) {
+async function fetchObservations(stations, get = getRows) {
   const rows = [];
   for (let i = 0; i < stations.length; i += CHUNK) {
     const ids = stations.slice(i, i + CHUNK).join(',');
-    const url = `${METAR_URL}?format=json&hours=2&ids=${ids}`;
-    const part = await getJson(url);
-    if (Array.isArray(part)) rows.push(...part);
+    try {
+      const part = await get(`${METAR_URL}?format=json&hours=2&ids=${ids}`);
+      if (Array.isArray(part)) rows.push(...part);
+    } catch (e) {
+      log('chunk failed, continuing:', e.message); // one bad chunk must not drop the rest
+    }
   }
   return rows;
 }
 
-// One poll: returns {rows, messages}. `seen` is a Set of "station|obsTime".
-async function pollOnce(corridorsUrl, seen) {
-  const stations = await stationList(corridorsUrl);
-  const rows = await fetchObservations(stations);
-  const ingestedAt = new Date().toISOString();
+// New observations only. `seen` is a Set of "station|obsTime".
+function newMessages(rows, seen, ingestedAt) {
   const messages = [];
   for (const o of rows) {
+    if (!o) continue;
     const key = `${o.icaoId}|${o.obsTime}`;
     if (seen.has(key)) continue;
     const m = toMessage(o, ingestedAt);
@@ -110,55 +90,35 @@ async function pollOnce(corridorsUrl, seen) {
     seen.add(key);
     messages.push(m);
   }
-  return { rows: rows.length, messages };
+  return messages;
 }
 
-// ---- main ----
 async function main() {
-  log('env fields:', ENV_NAMES.join(', '));
-  const env = process.env;
-  const pollSeconds = Math.max(10, parseInt(env.POLL_SECONDS, 10) || 120);
-  const topic = env.OUTPUT_TOPIC || 'tr.metar.raw';
-  const corridorsUrl = env.CORRIDORS_URL || DEFAULT_CORRIDORS_URL;
+  const pollSeconds = Math.max(10, parseInt(env('POLL_SECONDS'), 10) || 120);
+  const topic = env('OUTPUT_TOPIC', 'tr.metar.raw');
+  env('CORRIDORS_URL');
+  env('HTTP_PORT');
   const seen = new Set();
+  const state = { last_poll: null, last_rows: 0, last_new: 0 };
 
-  let producer = null;
-  if (env.KAFKA_BROKERS) {
-    const { Kafka, logLevel } = require('kafkajs');
-    const kafka = new Kafka({ ...kafkaConfig('corridor-metar-source'), logLevel: logLevel.WARN });
-    producer = kafka.producer();
-    await producer.connect();
-    log(`kafka connected, topic ${topic}`);
-  } else {
-    log('KAFKA_BROKERS not set: printing messages to the console instead of sending');
-  }
+  const producer = createProducer('corridor-metar-source');
+  await producer.connect();
+  logEnvRead();
+  startServer({ health: () => ({ source: 'metar', topic, ...state }) });
 
-  const tick = async () => {
-    try {
-      const { rows, messages } = await pollOnce(corridorsUrl, seen);
-      if (messages.length) {
-        if (producer) {
-          await producer.send({
-            topic,
-            messages: messages.map((m) => ({ key: m.station, value: JSON.stringify(m) })),
-          });
-        } else {
-          for (const m of messages) console.log(JSON.stringify(m));
-        }
-      }
-      log(`poll: rows read ${rows}, new messages ${producer ? 'sent' : 'printed'} ${messages.length}`);
-    } catch (e) {
-      log('poll error:', e.message);
-    }
-    if (seen.size > 50000) seen.clear();
-  };
-
-  await tick();
-  setInterval(tick, pollSeconds * 1000);
+  pollForever('metar', async () => {
+    const stations = Object.keys((await loadCorridors()).airports);
+    const rows = await fetchObservations(stations);
+    const messages = newMessages(rows, seen, new Date().toISOString());
+    if (messages.length) await producer.send(topic, messages.map((m) => ({ key: m.station, value: m })));
+    if (seen.size > MAX_SEEN) seen.clear();
+    Object.assign(state, { last_poll: new Date().toISOString(), last_rows: rows.length, last_new: messages.length });
+    log(`poll: stations ${stations.length}, rows read ${rows.length}, new messages ${messages.length}`);
+  }, pollSeconds);
 }
 
 if (require.main === module) {
   main().catch((e) => { console.error('fatal:', e.message); process.exit(1); });
 }
 
-module.exports = { toMessage, lowestCeilingFt, pollOnce };
+module.exports = { toMessage, lowestCeilingFt, newMessages, fetchObservations };
