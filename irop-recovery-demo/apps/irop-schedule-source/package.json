@@ -1,0 +1,15 @@
+{
+  "name": "irop-schedule-source",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Condense source: publishes the baseline 29-flight schedule and relays dashboard disruption triggers to Kafka",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "kafkajs": "2.2.4"
+  }
+}

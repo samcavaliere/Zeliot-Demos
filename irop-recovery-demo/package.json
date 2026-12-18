@@ -1,0 +1,14 @@
+{
+  "name": "irop-recovery-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dual-horizon (Myopic vs Rolling) IROP aircraft recovery demo for Zeliot Condense",
+  "scripts": {
+    "sync-lib": "node scripts/sync-lib.js",
+    "sync-solver": "node scripts/sync-solver.js",
+    "sync-page": "node scripts/sync-page.js",
+    "sync": "npm run sync-lib && npm run sync-solver && npm run sync-page",
+    "test": "node scripts/test-all.js"
+  },
+  "engines": { "node": ">=20" }
+}

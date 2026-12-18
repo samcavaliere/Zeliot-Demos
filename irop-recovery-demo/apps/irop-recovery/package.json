@@ -1,0 +1,16 @@
+{
+  "name": "irop-recovery",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Condense transform: runs the dual-horizon (Myopic vs Rolling) IROP recovery solver and serves the comparative Gantt dashboard",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "kafkajs": "2.2.4",
+    "javascript-lp-solver": "0.4.24"
+  }
+}

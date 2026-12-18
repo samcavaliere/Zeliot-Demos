@@ -1,0 +1,6 @@
+{
+  "name": "irop-recovery-demo-lib",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Shared kafka.js and http.js, copied into each app at build time by npm run sync-lib"
+}

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>IROP Recovery: Myopic vs Rolling Horizon</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #121a2b;
+    --panel-2: #0e1626;
+    --border: #22304a;
+    --text: #e7ecf5;
+    --muted: #8a97b0;
+    --accent: #4da3ff;
+    --ok: #35c48f;
+    --warn: #ff5d6c;
+    --typeA: #4da3ff;
+    --typeB: #f5a623;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .layout { display: grid; grid-template-columns: 280px 1fr; gap: 0; min-height: calc(100vh - 56px); }
+  .controls {
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    background: var(--panel-2);
+  }
+  .controls h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; }
+  .flight-list { max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 14px; }
+  .flight-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .flight-row:last-child { border-bottom: none; }
+  .flight-row:hover { background: #17213a; }
+  .flight-row .tag { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .flight-row .id { font-weight: 600; width: 46px; }
+  .flight-row .meta { color: var(--muted); font-size: 11px; }
+  select, button {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+  button.primary { background: var(--accent); color: #06111f; font-weight: 700; border: none; cursor: pointer; }
+  button.primary:disabled { opacity: 0.5; cursor: default; }
+  .selected-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; min-height: 20px; }
+  .pill { background: #1c2a45; border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; font-size: 11px; }
+  .main { padding: 16px 20px; overflow-x: auto; }
+  .kpi-row { display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .panel {
+    flex: 1;
+    min-width: 420px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+  }
+  .panel h3 { margin: 0 0 4px; font-size: 14px; }
+  .panel .status { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .kpis { display: flex; gap: 14px; font-size: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .kpis div b { display: block; font-size: 16px; }
+  .feasible-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .feasible-badge.ok { background: rgba(53,196,143,0.15); color: var(--ok); }
+  .feasible-badge.bad { background: rgba(255,93,108,0.15); color: var(--warn); }
+  .warning {
+    background: rgba(255,93,108,0.1);
+    border: 1px solid var(--warn);
+    color: #ffb3bb;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+    margin-bottom: 10px;
+    white-space: pre-line;
+  }
+  .gantt-row { display: flex; align-items: center; margin-bottom: 4px; font-size: 11px; }
+  .gantt-label { width: 32px; color: var(--muted); flex-shrink: 0; }
+  .gantt-track { position: relative; flex: 1; height: 22px; background: #0a0f1c; border-radius: 4px; overflow: visible; }
+  .gantt-bar { position: absolute; top: 2px; height: 18px; border-radius: 3px; font-size: 9px; color: #06111f; display: flex; align-items: center; justify-content: center; font-weight: 700; white-space: nowrap; overflow: hidden; }
+  .gantt-bar.moved { outline: 2px solid #fff; outline-offset: -2px; }
+  .midnight-line { position: absolute; top: -2px; bottom: -2px; width: 0; border-left: 1px dashed #556; }
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin: 8px 0 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  footer { padding: 10px 20px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--border); }
+  code { color: #9fd1ff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>IROP Recovery: Myopic vs Rolling Horizon</h1>
+  <span class="sub">5 aircraft &middot; 29 flights &middot; 2 days &middot; 4 airports &middot; Condense demo</span>
+</header>
+<div class="layout">
+  <div class="controls">
+    <h2>1. Select flight(s) to ground</h2>
+    <div class="flight-list" id="flightList"></div>
+    <div class="selected-pills" id="selectedPills"></div>
+    <h2>2. Grounding duration</h2>
+    <select id="groundHours">
+      <option value="2">2 hours</option>
+      <option value="4" selected>4 hours</option>
+      <option value="6">6 hours</option>
+      <option value="8">8 hours</option>
+    </select>
+    <h2>3. Run</h2>
+    <button class="primary" id="runBtn" disabled>Run Recovery</button>
+    <div style="margin-top: 14px; font-size: 11px; color: var(--muted);">
+      Benchmarks from the brief: <code>F401</code> (B1), <code>F202</code> (A2),
+      or both <code>F202</code>+<code>F503</code> together.
+    </div>
+  </div>
+  <div class="main">
+    <div class="legend">
+      <span><i class="swatch" style="background: var(--typeA);"></i> Type A aircraft</span>
+      <span><i class="swatch" style="background: var(--typeB);"></i> Type B aircraft</span>
+      <span><i class="swatch" style="background:#fff; opacity:0.6"></i> reassigned / outlined</span>
+      <span>Dashed line = midnight (Day 1 / Day 2)</span>
+    </div>
+    <div class="kpi-row" id="panels">
+      <div class="panel" id="myopicPanel"><h3>Myopic (Single-Day)</h3><div class="status">Pick a flight and run recovery.</div></div>
+      <div class="panel" id="rollingPanel"><h3>Extended Horizon (Rolling)</h3><div class="status">Pick a flight and run recovery.</div></div>
+    </div>
+  </div>
+</div>
+<footer>
+  Synthetic network built for this demo (not OSI's original dataset). Solver: dual-horizon MIP via an
+  open source solver, swapped in for IBM DOcplex/CPLEX, with an independent feasibility checker.
+</footer>
+<script>
+const state = { schedule: null, selected: [], latest: null };
+
+function fmtTime(min) {
+  const day = min >= 1440 ? 2 : 1;
+  const m = ((min % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60), mm = m % 60;
+  return 'D' + day + ' ' + String(h).padStart(2,'0') + ':' + String(mm).padStart(2,'0');
+}
+
+async function loadSchedule() {
+  const res = await fetch('/schedule');
+  state.schedule = await res.json();
+  renderFlightList();
+}
+
+function renderFlightList() {
+  const list = document.getElementById('flightList');
+  list.innerHTML = '';
+  const byAc = {};
+  for (const f of state.schedule.flights) (byAc[f.aircraft] = byAc[f.aircraft] || []).push(f);
+  const aircraftOrder = state.schedule.aircraft.map(a => a.id);
+  for (const acId of aircraftOrder) {
+    for (const f of (byAc[acId] || [])) {
+      const row = document.createElement('div');
+      row.className = 'flight-row';
+      row.dataset.id = f.id;
+      row.innerHTML =
+        '<span class="tag" style="background:' + (f.type === 'A' ? 'var(--typeA)' : 'var(--typeB)') + '"></span>' +
+        '<span class="id">' + f.id + '</span>' +
+        '<span class="meta">' + f.aircraft + ' &middot; ' + f.from + '&rarr;' + f.to + ' &middot; ' + fmtTime(f.dep) + '</span>';
+      row.addEventListener('click', () => toggleFlight(f.id));
+      list.appendChild(row);
+    }
+  }
+}
+
+function toggleFlight(id) {
+  const i = state.selected.indexOf(id);
+  if (i >= 0) state.selected.splice(i, 1); else state.selected.push(id);
+  renderPills();
+  document.querySelectorAll('.flight-row').forEach(r => {
+    r.style.background = state.selected.includes(r.dataset.id) ? '#1c2a45' : '';
+  });
+  document.getElementById('runBtn').disabled = state.selected.length === 0;
+}
+
+function renderPills() {
+  const pills = document.getElementById('selectedPills');
+  pills.innerHTML = state.selected.map(id => '<span class="pill">' + id + '</span>').join('');
+}
+
+async function runRecovery() {
+  const groundHours = Number(document.getElementById('groundHours').value);
+  const disruptions = state.selected.map(flightId => ({ flightId, groundHours }));
+  document.getElementById('runBtn').disabled = true;
+  document.getElementById('runBtn').textContent = 'Solving...';
+  try {
+    const res = await fetch('/disrupt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ disruptions }),
+    });
+    const comparison = await res.json();
+    state.latest = comparison;
+    renderComparison(comparison);
+  } catch (e) {
+    alert('Recovery failed: ' + e.message);
+  } finally {
+    document.getElementById('runBtn').disabled = false;
+    document.getElementById('runBtn').textContent = 'Run Recovery';
+  }
+}
+
+function flightById(id) { return state.schedule.flights.find(f => f.id === id); }
+
+function effectiveFlights(result) {
+  // Rebuild what each aircraft actually flies: pool flights get the recovered aircraft/delay,
+  // everything else (not in the group, or not in the pool) keeps the baseline.
+  const touched = new Map();
+  for (const fid of result.pool) {
+    const aircraft = result.assignments[fid];
+    if (aircraft === null) continue;
+    const base = flightById(fid);
+    touched.set(fid, { ...base, aircraft, dep: base.dep + (result.delays[fid] || 0), arr: base.dep + (result.delays[fid] || 0) + 70, moved: aircraft !== base.aircraft, cancelled: false });
+  }
+  const cancelled = new Set(result.cancellations);
+  const out = [];
+  for (const f of state.schedule.flights) {
+    if (cancelled.has(f.id)) { out.push({ ...f, cancelled: true }); continue; }
+    if (touched.has(f.id)) { out.push(touched.get(f.id)); continue; }
+    out.push({ ...f, moved: false, cancelled: false });
+  }
+  return out;
+}
+
+function renderGantt(container, result) {
+  const flights = effectiveFlights(result);
+  const byAc = {};
+  for (const f of flights) (byAc[f.aircraft] = byAc[f.aircraft] || []).push(f);
+  const minT = 300, maxT = 2200;
+  const scale = (t) => ((t - minT) / (maxT - minT)) * 100;
+
+  let html = '';
+  for (const ac of state.schedule.aircraft) {
+    const fl = (byAc[ac.id] || []).slice().sort((a,b) => a.dep - b.dep);
+    html += '<div class="gantt-row"><div class="gantt-label">' + ac.id + '</div><div class="gantt-track">';
+    html += '<div class="midnight-line" style="left:' + scale(1440) + '%"></div>';
+    for (const f of fl) {
+      if (f.cancelled) continue;
+      const left = scale(f.dep), width = Math.max(scale(f.arr) - scale(f.dep), 2);
+      const color = f.type === 'A' ? 'var(--typeA)' : 'var(--typeB)';
+      html += '<div class="gantt-bar' + (f.moved ? ' moved' : '') + '" style="left:' + left + '%;width:' + width + '%;background:' + color + '" title="' + f.id + ' ' + f.from + '\u2192' + f.to + ' ' + fmtTime(f.dep) + '-' + fmtTime(f.arr) + (f.moved ? ' (reassigned)' : '') + '">' + f.id + '</div>';
+    }
+    html += '</div></div>';
+  }
+  container.innerHTML = html;
+}
+
+function renderPanel(panelId, label, result) {
+  const panel = document.getElementById(panelId);
+  const badge = result.feasible
+    ? '<span class="feasible-badge ok">FEASIBLE</span>'
+    : '<span class="feasible-badge bad">FAILS DAY 2 CHECK</span>';
+  let warnings = '';
+  if (!result.feasible) {
+    const lines = result.violations.map(v => {
+      if (v.kind === 'overnight_wrong_city') return 'Aircraft ' + v.aircraft + ' ends Day 1 at ' + v.endsAt + ', not its maintenance city ' + v.maintCity + '. Cannot complete maintenance before ' + v.nextFlight + '.';
+      if (v.kind === 'continuity') return 'Aircraft ' + v.aircraft + ' lands on ' + v.from + ' but ' + v.to + ' departs from a different city.';
+      if (v.kind === 'maintenance_not_complete') return 'Aircraft ' + v.aircraft + ': maintenance after ' + v.lastFlight + ' finishes at ' + fmtTime(v.maintenanceCompletesAt) + ', after ' + v.nextFlight + ' is due to depart (' + fmtTime(v.scheduledDeparture) + '). Needs ' + v.cascadeDelayMin + ' more minutes.';
+      return v.kind + ' (' + v.aircraft + ')';
+    });
+    warnings = '<div class="warning">&#9888; ' + lines.join('\n') + '</div>';
+  }
+  panel.innerHTML =
+    '<h3>' + label + '</h3>' +
+    '<div class="status">Solver status: <b>' + result.solverStatus + '</b> &middot; ' + badge + '</div>' +
+    warnings +
+    '<div class="kpis">' +
+      '<div>Day 1 cost<b>$' + result.objectiveCost.toLocaleString() + '</b></div>' +
+      '<div>Total delay<b>' + result.totalDelayMin + ' min</b></div>' +
+      '<div>Swaps<b>' + result.swaps + '</b></div>' +
+      '<div>Cancellations<b>' + result.cancellations + '</b></div>' +
+    '</div>' +
+    '<div class="gantt" id="' + panelId + 'Gantt"></div>';
+  renderGantt(document.getElementById(panelId + 'Gantt'), result);
+}
+
+function renderComparison(comparison) {
+  renderPanel('myopicPanel', 'Myopic (Single-Day)', comparison.myopic);
+  renderPanel('rollingPanel', 'Extended Horizon (Rolling)', comparison.rolling);
+}
+
+document.getElementById('runBtn').addEventListener('click', runRecovery);
+loadSchedule();
+</script>
+</body>
+</html>
