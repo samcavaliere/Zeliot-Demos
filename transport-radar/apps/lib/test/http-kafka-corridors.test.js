@@ -6,7 +6,7 @@ const { kafkaConfig, logEnvRead, createProducer } = require("../kafka");
 const corridors = require("../corridors");
 
 const get = (port, p) => new Promise((resolve, reject) => {
-  http.get({ port, path: p, host: "127.0.0.1" }, (r) => {
+  http.get({ port, path: p, host: "127.0.0.1", agent: false, headers: { Connection: "close" } }, (r) => {
     let b = ""; r.on("data", (d) => (b += d)); r.on("end", () => resolve({ status: r.statusCode, body: b, headers: r.headers }));
   }).on("error", reject);
 });
@@ -20,6 +20,7 @@ test("health server returns ok and merges extras", async () => {
   assert.deepStrictEqual(JSON.parse(r.body), { ok: true, n: 1 });
   assert.strictEqual(r.headers["access-control-allow-origin"], "*");
   assert.strictEqual((await get(port, "/nope")).status, 404);
+  s.closeAllConnections();
   s.close();
 });
 
@@ -30,6 +31,7 @@ test("custom routes can handle requests and errors do not crash", async () => {
   assert.strictEqual((await get(port, "/feed")).body, "hi");
   assert.strictEqual((await get(port, "/boom")).status, 500);
   assert.strictEqual((await get(port, "/health")).status, 200);
+  s.closeAllConnections();
   s.close();
 });
 
