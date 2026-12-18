@@ -1,0 +1,179 @@
+{
+ "points": [
+  {
+   "name": "boston",
+   "lon": -71.06,
+   "lat": 42.36,
+   "corridors": [
+    "i95-ne"
+   ]
+  },
+  {
+   "name": "nyc",
+   "lon": -74.0,
+   "lat": 40.71,
+   "corridors": [
+    "i95-ne",
+    "i80"
+   ]
+  },
+  {
+   "name": "chicago",
+   "lon": -87.63,
+   "lat": 41.88,
+   "corridors": [
+    "i80",
+    "i90-94",
+    "chi-hub"
+   ]
+  },
+  {
+   "name": "houston",
+   "lon": -95.37,
+   "lat": 29.76,
+   "corridors": [
+    "i10",
+    "tx-triangle"
+   ]
+  },
+  {
+   "name": "dfw",
+   "lon": -97.0,
+   "lat": 32.8,
+   "corridors": [
+    "i35",
+    "tx-triangle"
+   ]
+  },
+  {
+   "name": "tx_interior",
+   "lon": -98.0,
+   "lat": 30.2,
+   "corridors": [
+    "i35",
+    "tx-triangle"
+   ]
+  },
+  {
+   "name": "denver",
+   "lon": -104.99,
+   "lat": 39.74,
+   "corridors": [
+    "i70"
+   ]
+  },
+  {
+   "name": "la",
+   "lon": -118.24,
+   "lat": 34.05,
+   "corridors": [
+    "i5",
+    "i10"
+   ]
+  },
+  {
+   "name": "seattle",
+   "lon": -122.33,
+   "lat": 47.61,
+   "corridors": [
+    "i5",
+    "i90-94"
+   ]
+  },
+  {
+   "name": "toronto",
+   "lon": -79.38,
+   "lat": 43.65,
+   "corridors": [
+    "ca-401"
+   ]
+  },
+  {
+   "name": "atlantic",
+   "lon": -40.0,
+   "lat": 30.0,
+   "corridors": []
+  },
+  {
+   "name": "kansas_rural",
+   "lon": -99.5,
+   "lat": 38.5,
+   "corridors": []
+  }
+ ],
+ "polygons": [
+  {
+   "name": "over_nyc",
+   "polygon": [
+    [
+     -74.3,
+     40.5
+    ],
+    [
+     -73.7,
+     40.5
+    ],
+    [
+     -73.7,
+     41.0
+    ],
+    [
+     -74.3,
+     41.0
+    ]
+   ],
+   "corridors": [
+    "i95-ne",
+    "i80"
+   ]
+  },
+  {
+   "name": "over_pacific",
+   "polygon": [
+    [
+     -140,
+     30
+    ],
+    [
+     -135,
+     30
+    ],
+    [
+     -135,
+     35
+    ],
+    [
+     -140,
+     35
+    ]
+   ],
+   "corridors": []
+  },
+  {
+   "name": "tiny_in_chicago",
+   "polygon": [
+    [
+     -87.7,
+     41.85
+    ],
+    [
+     -87.6,
+     41.85
+    ],
+    [
+     -87.6,
+     41.92
+    ],
+    [
+     -87.7,
+     41.92
+    ]
+   ],
+   "corridors": [
+    "i80",
+    "i90-94",
+    "chi-hub"
+   ]
+  }
+ ]
+}
