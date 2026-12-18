@@ -155,7 +155,7 @@ function fmtTime(min) {
 }
 
 async function loadSchedule() {
-  const res = await fetch('/schedule');
+  const res = await fetch('./schedule');
   state.schedule = await res.json();
   renderFlightList();
 }
@@ -202,7 +202,7 @@ async function runRecovery() {
   document.getElementById('runBtn').disabled = true;
   document.getElementById('runBtn').textContent = 'Solving...';
   try {
-    const res = await fetch('/disrupt', {
+    const res = await fetch('./disrupt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ disruptions }),
