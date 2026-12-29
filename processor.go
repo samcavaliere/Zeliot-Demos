@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -34,13 +35,20 @@ type processor struct {
 	bookings, flights *mongo.Collection
 	cache             *lru.Cache[int64, bson.D] // flightId -> summary
 	dlq               func(context.Context, *kgo.Record, error) error
-	written, rejected int
+	written, rejected *atomic.Int64
+	rows              map[string]*atomic.Int64          // events handled per table
+	keep              func(table string, id int64) bool // nil keeps everything
 }
 
 func newProcessor(db *mongo.Database, dlq func(context.Context, *kgo.Record, error) error) *processor {
 	cache, _ := lru.New[int64, bson.D](100_000)
 	o := options.Collection().SetWriteConcern(writeconcern.Majority())
-	return &processor{bookings: db.Collection("bookings", o), flights: db.Collection("flights", o), cache: cache, dlq: dlq}
+	p := &processor{bookings: db.Collection("bookings", o), flights: db.Collection("flights", o), cache: cache, dlq: dlq,
+		rows: map[string]*atomic.Int64{}, written: new(atomic.Int64), rejected: new(atomic.Int64)}
+	for _, t := range tables {
+		p.rows[t] = new(atomic.Int64)
+	}
+	return p
 }
 
 func (p *processor) ensureIndexes(ctx context.Context) error {
@@ -76,11 +84,16 @@ func (p *processor) process(ctx context.Context, recs []*kgo.Record) error {
 	var flights, bookings, pax []op
 	var legs []pendingLeg
 	latest := map[int64]bson.D{} // flightId -> summary, nil if deleted
+	handled := map[string]int64{}
 
 	for _, r := range recs {
 		if len(r.Value) == 0 {
 			continue // tombstone
 		}
+		if p.keep != nil && !p.keep(tableOf(r.Topic), recordID(r)) {
+			continue // outside the demo sample
+		}
+		handled[tableOf(r.Topic)]++
 		err := func() error {
 			if len(r.Value) > maxEventBytes {
 				return fmt.Errorf("event is %d bytes, limit is %d", len(r.Value), maxEventBytes)
@@ -170,7 +183,15 @@ func (p *processor) process(ctx context.Context, recs []*kgo.Record) error {
 			continue
 		}
 		p.cache.Add(id, sum)
-		fill = append(fill, op{id, backfill(id, sum), nil})
+	}
+	// One query finds the flights that legs are waiting for, instead of one
+	// update per flight. The free Atlas tier allows about 100 operations a second.
+	waiting, err := p.waitingFlights(ctx, latest)
+	if err != nil {
+		return err
+	}
+	for _, id := range waiting {
+		fill = append(fill, op{id, backfill(id, latest[id]), nil})
 	}
 	if err := p.write(ctx, p.bookings, fill); err != nil {
 		return err
@@ -181,7 +202,59 @@ func (p *processor) process(ctx context.Context, recs []*kgo.Record) error {
 	if err := p.writeLegs(ctx, legs); err != nil {
 		return err
 	}
-	return p.write(ctx, p.bookings, pax)
+	if err := p.write(ctx, p.bookings, pax); err != nil {
+		return err
+	}
+	for t, n := range handled {
+		if c := p.rows[t]; c != nil {
+			c.Add(n)
+		}
+	}
+	return nil
+}
+
+// waitingFlights returns which of the given flights have legs marked flightPending.
+func (p *processor) waitingFlights(ctx context.Context, flights map[int64]bson.D) ([]int64, error) {
+	var ids, out []int64
+	for id, sum := range flights {
+		if sum != nil {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	err := retry(ctx, func() error {
+		out = nil
+		cur, err := p.bookings.Find(ctx,
+			m{"legs": m{"$elemMatch": m{"flight.flightId": m{"$in": ids}, "flightPending": true}}},
+			options.Find().SetProjection(m{"legs.flight.flightId": 1, "legs.flightPending": 1}))
+		if err != nil {
+			return err
+		}
+		var docs []struct {
+			Legs []struct {
+				Flight struct {
+					FlightID int64 `bson:"flightId"`
+				}
+				FlightPending bool `bson:"flightPending"`
+			}
+		}
+		if err := cur.All(ctx, &docs); err != nil {
+			return err
+		}
+		seen := map[int64]bool{}
+		for _, d := range docs {
+			for _, l := range d.Legs {
+				if id := l.Flight.FlightID; l.FlightPending && flights[id] != nil && !seen[id] {
+					seen[id] = true
+					out = append(out, id)
+				}
+			}
+		}
+		return nil
+	})
+	return out, err
 }
 
 func (p *processor) writeLegs(ctx context.Context, legs []pendingLeg) error {
@@ -346,7 +419,7 @@ func (p *processor) bulk(ctx context.Context, coll *mongo.Collection, ops []op) 
 		err = nil
 	}
 	if err == nil {
-		p.written += total
+		p.written.Add(int64(total))
 	}
 	return err
 }
@@ -378,7 +451,7 @@ func retry(ctx context.Context, f func() error) error {
 
 func (p *processor) reject(ctx context.Context, r *kgo.Record, cause error) error {
 	slog.Error("event sent to DLQ", "topic", r.Topic, "partition", r.Partition, "offset", r.Offset, "err", cause)
-	p.rejected++
+	p.rejected.Add(1)
 	if err := p.dlq(ctx, r, cause); err != nil {
 		return fmt.Errorf("DLQ write failed: %w", err)
 	}

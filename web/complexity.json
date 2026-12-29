@@ -1,0 +1,72 @@
+{
+ "title": "Source complexity",
+ "method": "Ratings are our own method, not an industry standard: Low = type conversion only; Medium = the row must be merged into, or copied onto, another document; High = a many-to-many link that needs data from another stream.",
+ "scope": "Four tables of the postgres_air sample database are migrated. Bookings were cut to 50,000, with their legs and passengers; all flights were kept.",
+ "tiles": [
+  [
+   "Tables migrated",
+   "4"
+  ],
+  [
+   "Source rows",
+   "1,035,951"
+  ],
+  [
+   "MongoDB collections",
+   "2"
+  ]
+ ],
+ "tables": [
+  {
+   "name": "booking",
+   "rows": 50000,
+   "rating": "Low",
+   "why": "Root record. Exact decimals and time zones need conversion.",
+   "did": "Becomes the bookings document."
+  },
+  {
+   "name": "booking_leg",
+   "rows": 158389,
+   "rating": "High",
+   "why": "Many-to-many link between bookings and flights, and a leg can arrive before its flight.",
+   "did": "Embedded in the booking with a flight summary. Legs that arrive early are completed later."
+  },
+  {
+   "name": "passenger",
+   "rows": 144384,
+   "rating": "Medium",
+   "why": "Belongs inside its booking, which may not have arrived yet. Repeats the booking reference.",
+   "did": "Embedded in the booking. The repeated reference is dropped."
+  },
+  {
+   "name": "flight",
+   "rows": 683178,
+   "rating": "Medium",
+   "why": "One flight can serve many bookings, so its data is needed in two places.",
+   "did": "Own flights collection, plus a short summary on each leg."
+  }
+ ],
+ "challenges": [
+  [
+   "Related rows arrive in any order",
+   "Each event updates its booking directly; missing parts fill in when they arrive."
+  ],
+  [
+   "The same change can arrive twice",
+   "Every write compares the source log position, so repeats and stale changes have no effect."
+  ],
+  [
+   "Exact money values",
+   "Stored as Decimal128, never as floating point."
+  ],
+  [
+   "Deleted bookings could reappear",
+   "Deletes leave a marker that blocks older child events and expires after 7 days."
+  ],
+  [
+   "Totals and routes need joins",
+   "Leg and passenger counts, origin and destination are computed on every write."
+  ]
+ ],
+ "schema": []
+}

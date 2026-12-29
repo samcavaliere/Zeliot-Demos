@@ -1,0 +1,49 @@
+<!-- Condense status section. Needs GET api/status on the same origin. -->
+<section class="card" id="status" aria-label="Condense status">
+  <style>
+    #status table{width:100%;border-collapse:collapse;margin:.5rem 0 1rem}
+    #status th,#status td{text-align:left;padding:.35rem .6rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+    #status .n{text-align:right;font-variant-numeric:tabular-nums}
+    #status .s{font-weight:600;white-space:nowrap}
+    #status .ok{color:var(--ok)}#status .warn{color:var(--warn)}#status .down{color:var(--bad)}
+    #status .unknown,#status th,#cs-sum{color:var(--muted)}
+  </style>
+  <h2>Condense status</h2>
+  <p id="cs-sum">Loading…</p>
+  <table><tbody id="cs-apps"></tbody></table>
+  <table><thead><tr><th>Table</th><th class="n">Waiting in Kafka</th></tr></thead><tbody id="cs-topics"></tbody></table>
+  <h3 id="cs-eh">Errors</h3>
+  <table><tbody id="cs-errs"></tbody></table>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id), num = n => Math.round(n).toLocaleString();
+    let run = "", restarts = 0;
+    const label = {ok: "● OK", warn: "▲ Check", down: "✕ Down", unknown: "? Unknown"};
+    const rows = (id, data) => $(id).replaceChildren(...data.map(cells => {
+      const tr = document.createElement("tr");
+      for (const [text, cls] of cells) { const td = document.createElement("td"); td.textContent = text; td.className = cls || ""; tr.append(td); }
+      return tr;
+    }));
+    async function tick() {
+      try {
+        const r = await fetch("api/status", {cache: "no-store"});
+        if (!r.ok) throw 0;
+        const s = await r.json(), eta = s.etaSec;
+        if (new Date(s.at).getFullYear() > 2000) {
+          // Each replica counts restarts on its own, so keep the highest seen in this run.
+          if (s.runAt !== run) { run = s.runAt; restarts = 0; }
+          restarts = Math.max(restarts, s.restarts);
+          $("cs-sum").textContent = `${num(s.perSec)} Kafka records read/s · ${s.replicas} replica(s) · ${restarts} restart(s) seen` +
+            (eta ? ` · about ${eta < 90 ? eta + " s" : Math.round(eta / 60) + " min"} left` : "") + ` · updated ${new Date(s.at).toLocaleTimeString()}`;
+          rows("cs-apps", s.apps.map(a => [[label[a.state] || a.state, "s " + a.state], [a.name], [a.detail]]));
+          rows("cs-topics", s.topics.map(t => [[t.name], [num(t.lag), "n"]]));
+          $("cs-eh").textContent = `Errors: ${num(s.errors.count)}`;
+          rows("cs-errs", s.errors.recent.map(e => [[new Date(e.at).toLocaleTimeString()], [e.table], [e.reason]]));
+        }
+      } catch { $("cs-sum").textContent = "Status is not available right now. Retrying…"; }
+      setTimeout(tick, 10000);
+    }
+    tick();
+  })();
+  </script>
+</section>

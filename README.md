@@ -4,21 +4,32 @@ Reads the four Debezium topics (`flight`, `booking`, `booking_leg`, `passenger`)
 `bookings` (legs and passengers embedded) and `flights` straight to MongoDB. It creates its own indexes.
 Rejected events go to `DLQ_TOPIC` with source topic, partition, offset, error and payload.
 
+The same app serves the **migration dashboard** on port 8080: one page with a Migrate button, live metrics, Condense
+status and a report on the source schema.
+
 ## Run in Condense
-1. Applications > Create Application, type **Go** (if offered), and open its editor.
-2. In a new terminal there, check that the editor belongs to this app (the last line empties its workspace), then run:
+1. Open the app's editor. In a new terminal, check that it belongs to this app (this empties its workspace), then run:
 
        rm -rf /tmp/zd
-       git clone --depth 1 -b pgair-transform https://github.com/samcavaliere/Zeliot-Demos /tmp/zd
-       rm -rf /home/condense/workspace/* && cp -r /tmp/zd/pgair-transform/. /home/condense/workspace/
+       git clone -q --depth 1 -b pgair-dashboard https://github.com/samcavaliere/Zeliot-Demos /tmp/zd
+       rm -rf /home/condense/workspace/* && cp -r /tmp/zd/* /home/condense/workspace/
+       cd /home/condense/workspace && GOTOOLCHAIN=auto CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o app-bin . && ls -lh app-bin
 
-3. Publish Application. Declare the variables from `.env.example` as ENV fields; Condense does not
-   inject Kafka settings itself. Mark `KAFKA_PASSWORD` and `MONGO_URI` as passwords and type them only
-   into the deploy form.
-4. Deploy. The first log line should be `transform started`.
+   The binary is built here because compiling inside Condense's Docker build failed without an error message.
+2. Publish a new version. ENV fields are listed in `.env.example`. Condense does not inject Kafka settings itself.
+   Mark `KAFKA_PASSWORD`, `MONGO_URI` and `DASHBOARD_PASSWORD` as passwords and type them only into the deploy form.
+3. Turn on **Expose HTTPs Server**, port 8080, and deploy. The page is at the app's HTTPS URL.
 
-It consumes and writes by itself, so it needs no separate Kafka Input or MongoDB output connector.
-If the brokers do not auto-create topics, create `pgair.dlq` first.
+## What Migrate does
+1. Prepares: reads the events in Kafka to count source rows and pick the sample. If Kafka no longer holds every event,
+   it stops here and nothing is wiped.
+2. Wipes: all replicas stop writing, then `bookings` and `flights` are dropped. Other collections stay.
+3. Runs: all replicas replay the topics from the start in a new consumer group (`<KAFKA_GROUP_ID>-run-...`).
+4. Checks: once everything has been read, it compares row counts, and legs without a flight, with the source.
+
+A sample takes the lowest booking ids with their legs, passengers and flights. Until the next full run, live changes
+to rows outside the sample are ignored. The page can be read by anyone with the link; only Migrate needs the password,
+and without `DASHBOARD_PASSWORD` it is off. State is kept in `migration_control`, `migration_pods` and `migration_plans`.
 
 ## Test
     docker run -d -p 27017:27017 mongo:8

@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/hashicorp/golang-lru/v2 v2.0.7
 	github.com/twmb/franz-go v1.22.5
+	github.com/twmb/franz-go/pkg/kadm v1.20.1
 	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261227173702-17d82d8f1ff0
 	go.mongodb.org/mongo-driver/v2 v2.11.0
 )

@@ -268,8 +268,9 @@ func TestEndToEnd(t *testing.T) {
 	defer k.Close()
 	c := config{brokers: k.ListenAddrs(), user: "u", pass: "p", mechanism: "SCRAM-SHA-512", group: "g",
 		prefix: "pgair.postgres_air.", dlq: "pgair.dlq", uri: os.Getenv("TEST_MONGO_URI"), dbName: db.Name()}
-	opts, _ := c.kafkaOpts()
-	cl, err := kgo.NewClient(opts[0], opts[len(opts)-1], kgo.ConsumeTopics("pgair.dlq"))
+	c.port, c.password = "0", "pw"
+	opts, _ := c.clientOpts()
+	cl, err := kgo.NewClient(append(opts, kgo.ConsumeTopics("pgair.dlq"))...)
 	if err != nil {
 		t.Fatal(err)
 	}

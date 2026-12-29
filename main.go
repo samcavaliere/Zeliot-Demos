@@ -20,11 +20,15 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
+// tables are the source tables, in the order the dashboard shows them.
+var tables = []string{"booking", "booking_leg", "passenger", "flight"}
+
 type config struct {
 	brokers                         []string
 	user, pass, mechanism           string
 	tls                             bool
 	group, prefix, dlq, uri, dbName string
+	password, port, bridgeURL       string
 }
 
 func loadConfig() (config, error) {
@@ -39,6 +43,7 @@ func loadConfig() (config, error) {
 		mechanism: strings.ToUpper(env("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")), tls: env("KAFKA_SSL", "false") == "true",
 		group: env("KAFKA_GROUP_ID", "pgair-transform"), prefix: env("TOPIC_PREFIX", "pgair.postgres_air."),
 		dlq: env("DLQ_TOPIC", "pgair.dlq"), uri: env("MONGO_URI", ""), dbName: env("MONGO_DB", "pgair"),
+		password: os.Getenv("DASHBOARD_PASSWORD"), port: env("PORT", "8080"), bridgeURL: env("BRIDGE_URL", ""),
 	}
 	if b := env("KAFKA_BROKERS", ""); b != "" {
 		c.brokers = strings.Split(b, ",")
@@ -49,17 +54,9 @@ func loadConfig() (config, error) {
 	return c, nil
 }
 
-func (c config) kafkaOpts() ([]kgo.Opt, error) {
-	var topics []string
-	for _, t := range []string{"flight", "booking", "booking_leg", "passenger"} {
-		topics = append(topics, c.prefix+t)
-	}
-	opts := []kgo.Opt{
-		kgo.SeedBrokers(c.brokers...), kgo.ConsumerGroup(c.group), kgo.ConsumeTopics(topics...),
-		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
-		kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(), kgo.AllowAutoTopicCreation(),
-		kgo.RecordDeliveryTimeout(30 * time.Second),
-	}
+// clientOpts is the connection part, without any consumer.
+func (c config) clientOpts() ([]kgo.Opt, error) {
+	opts := []kgo.Opt{kgo.SeedBrokers(c.brokers...)}
 	if c.user != "" {
 		auth := scram.Auth{User: c.user, Pass: c.pass}
 		switch c.mechanism {
@@ -77,36 +74,42 @@ func (c config) kafkaOpts() ([]kgo.Opt, error) {
 	return opts, nil
 }
 
-func run(ctx context.Context, c config) error {
-	opts, err := c.kafkaOpts()
+func (c config) topics() []string {
+	var out []string
+	for _, t := range tables {
+		out = append(out, c.prefix+t)
+	}
+	return out
+}
+
+// consume runs the transform in one consumer group until ctx ends or an error stops it.
+func consume(ctx context.Context, c config, group string, db *mongo.Database, setup func(*processor)) error {
+	opts, err := c.clientOpts()
 	if err != nil {
 		return err
 	}
-	start, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	mc, err := mongo.Connect(options.Client().ApplyURI(c.uri))
-	if err != nil {
-		return fmt.Errorf("mongo: %w", err)
-	}
-	defer mc.Disconnect(context.Background())
-
-	kc, err := kgo.NewClient(opts...)
+	kc, err := kgo.NewClient(append(opts,
+		kgo.ConsumerGroup(group), kgo.ConsumeTopics(c.topics()...),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+		kgo.DisableAutoCommit(), kgo.BlockRebalanceOnPoll(), kgo.AllowAutoTopicCreation(),
+		kgo.RecordDeliveryTimeout(30*time.Second))...)
 	if err != nil {
 		return fmt.Errorf("kafka: %w", err)
 	}
 	defer kc.CloseAllowingRebalance()
+	start, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	if err := kc.Ping(start); err != nil {
 		return fmt.Errorf("cannot reach Kafka: %w", err)
 	}
-
-	p := newProcessor(mc.Database(c.dbName), func(ctx context.Context, r *kgo.Record, cause error) error {
+	p := newProcessor(db, func(ctx context.Context, r *kgo.Record, cause error) error {
 		return kc.ProduceSync(ctx, dlqRecord(c.dlq, r, cause)).FirstErr()
 	})
+	setup(p)
 	if err := p.ensureIndexes(start); err != nil {
 		return fmt.Errorf("cannot reach MongoDB or create indexes: %w", err)
 	}
-	slog.Info("transform started", "group", c.group, "topics", c.prefix+"*", "db", c.dbName)
+	slog.Info("transform started", "group", group, "topics", c.prefix+"*", "db", c.dbName)
 
 	last := time.Now()
 	for {
@@ -130,10 +133,35 @@ func run(ctx context.Context, c config) error {
 		}
 		kc.AllowRebalance()
 		if time.Since(last) > 10*time.Second {
-			slog.Info("progress", "written", p.written, "rejected", p.rejected)
+			slog.Info("progress", "written", p.written.Load(), "rejected", p.rejected.Load())
 			last = time.Now()
 		}
 	}
+}
+
+func run(ctx context.Context, c config) error {
+	opts, err := c.clientOpts()
+	if err != nil {
+		return err
+	}
+	mc, err := mongo.Connect(options.Client().ApplyURI(c.uri))
+	if err != nil {
+		return fmt.Errorf("mongo: %w", err)
+	}
+	defer mc.Disconnect(context.Background())
+	kc, err := kgo.NewClient(opts...) // for admin requests only
+	if err != nil {
+		return fmt.Errorf("kafka: %w", err)
+	}
+	defer kc.Close()
+	g := newMigrator(c, mc.Database(c.dbName), kc)
+	stop, err := g.serve(ctx)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	g.supervise(ctx)
+	return nil
 }
 
 func main() {

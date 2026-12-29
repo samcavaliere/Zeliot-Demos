@@ -1,0 +1,20 @@
+<section class="cx" id="complexity"><style>
+.cx{color:var(--fg,#1c2430);font:15px/1.5 system-ui,sans-serif}.cx h2{font-size:20px;margin:0 0 4px}.cx h3{font-size:15px;margin:22px 0 6px}
+.cx p{margin:4px 0;max-width:75ch}.cx .cx-m,.cx small{color:var(--muted,#5b6675);font-size:13px}
+.cx-t{display:flex;flex-wrap:wrap;gap:28px;margin:14px 0}.cx-t b{display:block;font-size:26px;line-height:1.2}
+.cx-w{overflow-x:auto}.cx table{border-collapse:collapse;width:100%}.cx td,.cx th{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1px solid var(--line,#d9dee5)}
+.cx th{font-size:13px;color:var(--muted,#5b6675);font-weight:600}.cx .cx-n{text-align:right;font-variant-numeric:tabular-nums}
+.cx-r{white-space:nowrap}.cx-r i{display:inline-block;width:9px;height:9px;margin-right:2px;border:1px solid var(--accent,#2563a8);border-radius:2px}.cx-r i.on{background:var(--accent,#2563a8)}
+</style><div id="cx-body">Loading…</div><script>
+(async()=>{const B=document.getElementById('cx-body');
+const e=(t,x,c)=>{const n=document.createElement(t);if(c)n.className=c;if(x!=null)n.append(...[].concat(x).map(v=>v instanceof Node?v:String(v)));return n};
+const table=(h,rows)=>{const t=e('table');if(h)t.append(e('tr',h.map(x=>e('th',x))));rows.forEach(r=>t.append(e('tr',r.map(c=>c instanceof Node&&c.tagName==='TD'?c:e('td',c)))));return e('div',[t],'cx-w')};
+const rate=r=>{const k={Low:1,Medium:2,High:3}[r];return e('td',[...[1,2,3].map(i=>e('i','',i<=k?'on':'')),' '+r],'cx-r')};
+try{const r=await fetch('/api/complexity');if(!r.ok)throw 0;const d=await r.json();
+const out=[e('h2',d.title),e('p',d.scope),e('div',d.tiles.map(t=>e('div',[e('b',t[1]),e('small',t[0])])),'cx-t'),
+e('h3','Migrated tables'),table(['Table','Rows','Complexity','Why','What the transform does'],d.tables.map(t=>[t.name,e('td',t.rows.toLocaleString('en-US'),'cx-n'),rate(t.rating),t.why,t.did])),
+e('p',d.method,'cx-m'),e('h3','What made it hard, and how it was handled'),table(null,d.challenges)];
+if(d.shape)out.push(e('h3','Shape of the migrated data'),table(null,d.shape));
+if(d.schema.length)out.push(e('h3','Whole source schema'),table(null,d.schema));
+B.replaceChildren(...out)}catch(_){B.textContent='The complexity report could not be loaded.'}})();
+</script></section>
