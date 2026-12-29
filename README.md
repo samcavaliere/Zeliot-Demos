@@ -8,14 +8,14 @@ The same app serves the **migration dashboard** on port 8080: one page with a Mi
 status and a report on the source schema.
 
 ## Run in Condense
-1. Open the app's editor. In a new terminal, check that it belongs to this app (this empties its workspace), then run:
+1. Open the app's editor. In a new terminal, check that it belongs to this app, then run:
 
        rm -rf /tmp/zd
-       git clone -q --depth 1 -b pgair-dashboard https://github.com/samcavaliere/Zeliot-Demos /tmp/zd
-       rm -rf /home/condense/workspace/* && cp -r /tmp/zd/* /home/condense/workspace/
-       cd /home/condense/workspace && GOTOOLCHAIN=auto CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o app-bin . && ls -lh app-bin
+       git clone -q --depth 1 -b pgair-dashboard-ready https://github.com/samcavaliere/Zeliot-Demos /tmp/zd
+       cp -r /tmp/zd/* /home/condense/workspace/ && ls -lh /home/condense/workspace/app-bin
 
-   The binary is built here because compiling inside Condense's Docker build failed without an error message.
+   Branch `pgair-dashboard-ready` is this branch plus `app-bin`, the program built for Linux x86-64, because compiling
+   inside Condense failed. To build it yourself: `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o app-bin .`
 2. Publish a new version. ENV fields are listed in `.env.example`. Condense does not inject Kafka settings itself.
    Mark `KAFKA_PASSWORD`, `MONGO_URI` and `DASHBOARD_PASSWORD` as passwords and type them only into the deploy form.
 3. Turn on **Expose HTTPs Server**, port 8080, and deploy. The page is at the app's HTTPS URL.

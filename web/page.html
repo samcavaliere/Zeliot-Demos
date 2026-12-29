@@ -19,17 +19,28 @@ button{cursor:pointer}button.go{background:#1f6fcb;border-color:#1f6fcb;color:#f
 .row{display:grid;grid-template-columns:130px 1fr 190px;gap:14px;align-items:center;padding:7px 0}.row .n{text-align:right;font-variant-numeric:tabular-nums}
 .track{height:10px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;width:0;background:var(--accent);border-radius:0 4px 4px 0;transition:width .6s}
 #plot{position:relative}#plot svg{display:block;width:100%;height:120px}#tip{position:absolute;top:0;pointer-events:none;background:var(--fg);color:var(--card);font-size:12px;padding:3px 7px;border-radius:5px;white-space:nowrap}
+#flow{display:flex;align-items:stretch;list-style:none;margin:20px 0 0;padding:0}
+#flow .box{flex:0 1 150px;min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px 12px;transition:border-color .4s}#flow .box.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#flow b{display:block}#flow .box small{display:block;color:var(--muted);font-size:12px;line-height:1.35}
+#flow .pipe{flex:1 1 40px;min-width:26px;align-self:center;height:14px;position:relative;overflow:hidden}
+.pipe::before{content:"";position:absolute;inset:6px 0;background:var(--line)}
+.pipe i{position:absolute;top:3px;left:0;width:100%;height:8px;opacity:0;transform:translateX(-10px)}.pipe i::before{content:"";display:block;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.pipe.on i{opacity:1;animation:flow var(--t,1.6s) linear infinite}.pipe i:nth-child(2){animation-delay:calc(var(--t,1.6s)/-3)!important}.pipe i:nth-child(3){animation-delay:calc(var(--t,1.6s)/-1.5)!important}
+@keyframes flow{from{transform:translateX(-10px)}to{transform:translateX(100%)}}
+#flowtext{margin:8px 0 0;color:var(--muted);font-size:13px}
 #max{position:absolute;left:0;top:-2px;font-size:12px;color:var(--muted)}#plotbox svg{border-bottom:1px solid var(--line)}
 .foot{color:var(--muted);font-size:13px;margin:14px 0 0}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);max-width:430px;padding:22px}dialog::backdrop{background:#0008}dialog form{display:grid;gap:14px}dialog p{margin:0}dialog .bar{justify-content:end}
+@media(max-width:760px){#flow{flex-direction:column}#flow .box{flex:none}#flow .pipe{flex:none;width:14px;min-width:0;height:26px}.pipe::before{inset:0 6px}.pipe i{top:0;left:3px;width:8px;height:100%}@keyframes flow{from{transform:translateY(-10px)}to{transform:translateY(100%)}}}
 @media(max-width:620px){.tiles{grid-template-columns:1fr 1fr}.row{grid-template-columns:1fr auto}.track{grid-column:1/-1;grid-row:2}}
-@media(prefers-reduced-motion:reduce){.track i{transition:none}}
+@media(prefers-reduced-motion:reduce){.pipe.on i{animation:none;transform:translateX(40%)}.pipe i:nth-child(n+2){display:none}.track i{transition:none}}
 </style></head><body><main>
 <header><h1>Postgres to MongoDB migration</h1><p class="sub">Four relational tables become two document collections, transformed in Zeliot Condense.</p></header>
 <section id="migration" aria-label="Migration">
 <div class="bar"><label>Bookings to migrate<select id="size"><option value="500">500 (short demo)</option><option value="5000">5,000</option><option value="0">All</option></select></label>
 <button class="go" id="open" disabled>Migrate</button></div>
 <p id="state" role="status">Loading…</p><p id="note"></p><p id="err" role="alert"></p>
+<ol id="flow" aria-label="Data flow"><li class="box" id="f-pg"><b>Postgres</b><small>4 relational tables</small></li><li class="pipe pup" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-cdc"><b>Change capture</b><small>Debezium reads every change</small></li><li class="pipe pup" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-kafka"><b>Condense Kafka</b><small>Holds the captured events</small></li><li class="pipe pdn" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-tr"><b>Transform</b><small>Joins rows into documents</small></li><li class="pipe pdn" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-mongo"><b>MongoDB</b><small>2 collections</small></li></ol><p id="flowtext"></p>
 <div class="tiles"><div><b id="elapsed">–</b><small>Elapsed</small></div><div><b id="rate">–</b><small>Source rows migrated per second</small></div>
 <div><b id="docs">–</b><small id="docsl">Documents in MongoDB</small></div><div><b id="rej">–</b><small>Rejected events</small></div></div>
 <div id="tables"></div>
@@ -56,13 +67,22 @@ $('line').setAttribute('d',hist.length>1?'M'+hist.map((h,i)=>(i*600/n).toFixed(1
 $('plot').onpointermove=e=>{if(hist.length<2)return;const w=$('plot').getBoundingClientRect(),x=Math.min(1,Math.max(0,(e.clientX-w.left)/w.width)),i=Math.round(x*(hist.length-1)),h=hist[i],p=i/(hist.length-1);
 $('cross').removeAttribute('hidden');$('cross').setAttribute('x1',p*600);$('cross').setAttribute('x2',p*600);const t=$('tip');t.hidden=false;t.textContent=num(h.r)+' rows/s at '+new Date(h.t).toLocaleTimeString();t.style.left=p>.6?'auto':p*100+'%';t.style.right=p>.6?(1-p)*100+'%':'auto'};
 $('plot').onpointerleave=()=>{$('cross').setAttribute('hidden','');$('tip').hidden=true};
+let srcTotal=null,liveUntil=0,rate=0;
+// Dots move only where data really moves: the right half while rows are being migrated, the left half when new events reach Kafka.
+function flow(){const live=Date.now()<liveUntil,down=live&&d.state==='done'||rate>0&&(d.state==='running'||d.state==='');
+document.querySelectorAll('.pup').forEach(e=>e.classList.toggle('on',live));
+document.querySelectorAll('.pdn').forEach(e=>e.classList.toggle('on',down));
+const t=(rate>1000?.8:rate>200?1.2:rate>50?1.7:2.4)+'s';if($('flow').dataset.t!==t&&down){$('flow').dataset.t=t;document.querySelectorAll('.pdn').forEach(e=>e.style.setProperty('--t',t))}
+const on={pg:live,cdc:live,kafka:live||down||d.state==='preparing',tr:down,mongo:down||d.state==='wiping'};for(const k in on)$('f-'+k).classList.toggle('on',on[k]);
+$('flowtext').textContent=(live?'New changes are arriving from Postgres. ':'')+({preparing:'Counting the events that Kafka already holds.',wiping:'Clearing the MongoDB collections.',running:'Replaying events already captured from Postgres'+(rate>0?', '+num(rate)+' rows per second.':'.'),done:live?'':'Waiting for new changes from Postgres.'}[d.state]||'')}
+async function source(){try{const j=await(await fetch('api/status')).json(),n=(j.topics||[]).reduce((a,x)=>a+x.total,0);if(n){if(srcTotal!==null&&n>srcTotal)liveUntil=Date.now()+12000;srcTotal=n}}catch(e){}if(d)flow();setTimeout(source,5000)}
 function show(){const t=new Date(d.now).getTime(),sum=d.tables.reduce((a,x)=>a+x.done,0);
 if(run!==d.run||d.state==='wiping'){run=d.run;hist=[];draw()}
 const last=hist[hist.length-1];let r=null;
 if(d.state==='running'||d.state===''){if(!last||t>last.t){hist.push({t,sum,r:0});if(last)hist[hist.length-1].r=Math.max(0,(sum-last.sum)*1000/(t-last.t));if(hist.length===2)hist[0].r=hist[1].r;if(hist.length>900)hist.shift();draw()}
 const from=hist[Math.max(0,hist.length-6)],now=hist[hist.length-1];if(now.t>from.t)r=Math.max(0,(now.sum-from.sum)*1000/(now.t-from.t))}
 else if(d.finishedAt)r=sum*1000/Math.max(1,new Date(d.finishedAt)-new Date(d.startedAt));
-$('rate').textContent=r===null?'–':num(r);
+$('rate').textContent=r===null?'–':num(r);rate=d.state==='done'?0:r||0;flow();
 const v=d.verdict,st={'':'Not started from this page yet',preparing:'Preparing',wiping:'Wiping MongoDB',running:'Migrating '+sizeText(d.size),done:v&&v.match?'Done. MongoDB matches the source.':'Done, but the counts differ from the source'}[d.state];
 $('state').textContent=st||d.state;
 $('note').textContent={'':'The original load may still be running. Migrate replaces it.',preparing:'Counting source rows in Kafka. Nothing has been wiped yet.',wiping:'All replicas stop writing, then both collections are cleared.',running:'',done:'Still following live changes from Postgres.'}[d.state]||'';
@@ -71,7 +91,7 @@ for(const x of d.tables){const o=rows[x.name],f=x.source?x.done/x.source:0;o.i.s
 $('open').disabled=d.busy||d.locked;$('open').title=d.locked?'Set DASHBOARD_PASSWORD in Condense to turn this on':'';
 $('foot').textContent=d.replicas+(d.replicas===1?' transformer replica':' transformer replicas')+' running.'+(d.locked?' Migrate is off until DASHBOARD_PASSWORD is set in Condense.':'')+(d.kafkaExpires?' Kafka starts deleting the source events on '+new Date(d.kafkaExpires).toLocaleString()+'; after that, the source has to be sent again before a migration.':'');elapsed()}
 async function tick(){clearTimeout(timer);try{const r=await fetch('api/migration'),j=await r.json();if(!r.ok)throw Error(j.error);d=j;skew=new Date(j.now)-Date.now();show()}catch(e){$('err').textContent='No answer from the transformer: '+(e.message||'')}timer=setTimeout(tick,2500)}
-setInterval(elapsed,500);
+setInterval(elapsed,500);source();
 $('open').onclick=()=>{$('what').textContent='This deletes the bookings and flights collections in MongoDB, then migrates '+sizeText(+$('size').value)+' from Kafka.';$('pwerr').textContent='';$('pw').value='';$('ask').showModal()};
 $('no').onclick=()=>$('ask').close();
 $('ask').querySelector('form').onsubmit=async e=>{e.preventDefault();$('yes').disabled=true;$('pwerr').textContent='';

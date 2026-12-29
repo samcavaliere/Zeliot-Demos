@@ -1,4 +1,4 @@
-# app-bin is built in the Condense editor first; see README.md.
+# app-bin is built beforehand; see README.md.
 FROM alpine:3
 COPY app-bin /app
 USER 65534
