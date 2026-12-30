@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"html"
 	"log/slog"
 	"net"
 	"net/http"
@@ -54,6 +55,7 @@ type migrationView struct {
 	Error      string      `json:"error"`
 	Locked     bool        `json:"locked"` // no password set, so Migrate is off
 	Busy       bool        `json:"busy"`
+	Handled    int64       `json:"handled"` // grows with each live change after a run
 }
 
 func total(rows map[string]int64) (n int64) {
@@ -97,6 +99,7 @@ func (g *migrator) look(ctx context.Context) (*migrationView, error) {
 			v.Rejected += p.Rejected
 		}
 	}
+	v.Handled = total(rows)
 	for _, t := range tables {
 		n := rows[t]
 		if c.State == stateDone && c.Verdict != nil {
@@ -146,6 +149,7 @@ func (g *migrator) serve(ctx context.Context) (stop func(), err error) {
 func (g *migrator) routes(status http.Handler) http.Handler {
 	page := bytes.Replace(pageHTML, []byte("<!--STATUS-->"), statusHTML, 1)
 	page = bytes.Replace(page, []byte("<!--COMPLEXITY-->"), bytes.Replace(complexityHTML, []byte("'/api/"), []byte("'api/"), 1), 1)
+	page = bytes.ReplaceAll(page, []byte("{{TARGET}}"), []byte(html.EscapeString(g.cfg.target)))
 	static := func(kind string, body []byte) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", kind)

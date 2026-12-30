@@ -29,6 +29,7 @@ type config struct {
 	tls                             bool
 	group, prefix, dlq, uri, dbName string
 	password, port, bridgeURL       string
+	target                          string // what the page calls the target database
 }
 
 func loadConfig() (config, error) {
@@ -44,6 +45,7 @@ func loadConfig() (config, error) {
 		group: env("KAFKA_GROUP_ID", "pgair-transform"), prefix: env("TOPIC_PREFIX", "pgair.postgres_air."),
 		dlq: env("DLQ_TOPIC", "pgair.dlq"), uri: env("MONGO_URI", ""), dbName: env("MONGO_DB", "pgair"),
 		password: os.Getenv("DASHBOARD_PASSWORD"), port: env("PORT", "8080"), bridgeURL: env("BRIDGE_URL", ""),
+		target: env("TARGET_NAME", "MongoDB Atlas"),
 	}
 	if b := env("KAFKA_BROKERS", ""); b != "" {
 		c.brokers = strings.Split(b, ",")
