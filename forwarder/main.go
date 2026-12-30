@@ -60,11 +60,12 @@ func main() {
 	defer stop()
 
 	hc := &http.Client{Timeout: 90 * time.Second}
-	src := &source{dashboard: trimURL(env("DASHBOARD_URL", "")), connect: trimURL(env("CONNECT_URL", "http://pgair-vt-connect:8083")) + "/connectors/pgair",
+	src := &source{dashboards: urls(env("DASHBOARD_URL", "")), connect: trimURL(env("CONNECT_URL", "http://pgair-vt-connect:8083")) + "/connectors/pgair",
 		dsn:     env("POSTGRES_DSN", "postgres://postgres:postgres@postgres:5432/postgres_air"),
 		brokers: env("SRC_BROKERS", "localhost:9092"), hc: hc,
 		send: func(ctx context.Context, c []record) bool { return post(ctx, hc, url, token, c) }}
-	if src.dashboard != "" {
+	src.handler = src.handle
+	if len(src.dashboards) > 0 {
 		admin, err := kgo.NewClient(kgo.SeedBrokers(strings.Split(src.brokers, ",")...))
 		if err != nil {
 			slog.Error("kafka client", "err", err)
@@ -88,7 +89,7 @@ func main() {
 			end := start
 			for ; end < len(recs) && (len(chunk) == 0 || size < maxBytes); end++ {
 				r := recs[end]
-				if r.Timestamp.UnixMilli() < src.cutoff.Load() {
+				if src.stale(r.Timestamp, r.Value) {
 					continue // a newer migration reads these rows again
 				}
 				chunk = append(chunk, record{Topic: r.Topic, Key: r.Key, Value: r.Value})

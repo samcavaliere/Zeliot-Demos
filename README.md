@@ -17,6 +17,8 @@ VM: Postgres -> Debezium -> local Kafka -> forwarder --HTTPS--> Condense: pgair-
   With `DASHBOARD_URL` set it also serves the dashboard's Migrate button: it polls `<dashboard>/api/request`, counts the
   chosen rows in Postgres, sends the counts to topic `pgair.control` through the bridge, and once MongoDB is wiped has
   Debezium read those rows (signalled blocking snapshots, in slices). Install it with `update-forwarder.sh <dashboard URL>`.
+  Several dashboards, each with its own database, can share one source: list all their URLs. They migrate one at a time;
+  a request during another one's run is refused before anything is wiped.
 - `pgair-vm.sh`: one script on the VM. `bridge` (main path) or `local` (backup: transform on the VM, Atlas db `pgair_vmtest`),
   plus `status` and `down`. It trims postgres_air to `KEEP` bookings (asks first, keeps the dump), starts Kafka and
   Debezium, and ends with Postgres vs MongoDB counts. Secrets are asked at hidden prompts.

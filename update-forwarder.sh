@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
 # Runs on the source VM. Replaces the forwarder with one that also answers the dashboard's Migrate button.
-# Usage: ./update-forwarder.sh https://<dashboard address>
+# Usage: ./update-forwarder.sh https://<dashboard address> [https://<second dashboard address> ...]
 # Takes the bridge address and token from the running forwarder and prints neither. The old container is kept, stopped,
 # as pgair-vt-forwarder-old: to go back, remove the new one, rename the old one back and start it.
 set -euo pipefail
-DASH=${1:?Usage: $0 https://<dashboard address>}
+[ $# -gt 0 ] || { echo "Usage: $0 https://<dashboard address> [...]"; exit 1; }
+DASH=$(IFS=,; echo "$*")
 F=pgair-vt-forwarder; K=pgair-vt-kafka
 CTX=${FWD_CTX:-https://github.com/samcavaliere/Zeliot-Demos.git#pgair-bridge}
 D=docker; $D ps >/dev/null 2>&1 || D="sudo docker"
 val() { $D inspect -f '{{range .Config.Env}}{{println .}}{{end}}' $F | sed -n "s/^$1=//p"; }
 BRIDGE_URL=$(val BRIDGE_URL); BRIDGE_TOKEN=$(val BRIDGE_TOKEN); BATCH_BYTES=$(val BATCH_BYTES)
 [ -n "$BRIDGE_URL" ] && [ -n "$BRIDGE_TOKEN" ] || { echo "Could not read the bridge settings from $F."; exit 1; }
-code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' "${DASH%/}/api/request" || true)
-[ "$code" = 200 ] || { echo "The dashboard did not answer at ${DASH%/}/api/request (HTTP $code). Nothing was changed."; exit 1; }
+for d in "$@"; do
+  state=$(curl -sf -m 20 "${d%/}/api/request" || echo unreachable)
+  case "$state" in
+    unreachable) echo "The dashboard did not answer at ${d%/}/api/request. Nothing was changed."; exit 1;;
+    *'"preparing"'*|*'"wiping"'*|*'"running"'*) echo "A migration is running. Try again when it is finished. Nothing was changed."; exit 1;;
+  esac
+done
 NET=$($D inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' $K)
 PG=$($D ps --filter "network=$NET" --filter label=com.docker.compose.service=postgres --format '{{.Names}}' | head -1)
 [ -n "$PG" ] || { echo "Postgres is not running on network $NET. Nothing was changed."; exit 1; }

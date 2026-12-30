@@ -24,13 +24,25 @@ import (
 // VM, so this side polls it. For each new request it counts the rows in Postgres
 // and sends the counts through the bridge. Once the dashboard has wiped MongoDB
 // and says the run has started, it signals Debezium to read those rows again.
+//
+// There can be several dashboards, each writing to its own database. They read
+// the same topics, so only one of them can migrate at a time; a request from
+// another one is refused before anything is wiped.
 type source struct {
-	dashboard, dsn, connect string // connect = base URL of the connector in Kafka Connect
-	brokers                 string
-	kafka                   *kgo.Client
-	hc                      *http.Client
-	send                    func(context.Context, []record) bool
-	cutoff                  atomic.Int64 // change events written before this (ms) are dropped, not sent
+	dashboards   []string
+	dsn, connect string // connect = base URL of the connector in Kafka Connect
+	brokers      string
+	kafka        *kgo.Client
+	hc           *http.Client
+	send         func(context.Context, []record) bool
+	cutoff       atomic.Int64 // change events written before this (ms) are dropped, not sent
+
+	owner   string    // dashboard whose migration was handled last
+	refused string    // last request turned down
+	alive   time.Time // when the owner was last seen making progress
+	state   string    // the owner's request and state at that time
+
+	handler func(context.Context, request) error // handle, or a stand-in in tests
 
 	planned string  // last request answered
 	started string  // last request whose reading has begun
@@ -54,6 +66,13 @@ const (
 	flightsPerSlice  = 50000
 	resendAfter      = 20 * time.Second
 )
+
+// stale tells whether an event was read from the tables for an earlier migration.
+// With one dashboard every older event is, as its database has been wiped. With
+// several, changes still have to reach the databases that were not wiped.
+func (s *source) stale(at time.Time, value []byte) bool {
+	return at.UnixMilli() < s.cutoff.Load() && (len(s.dashboards) == 1 || bytes.Contains(value, []byte(`"op":"r"`)))
+}
 
 // saw counts the events passing through the forwarder.
 func (s *source) saw(topic string) {
@@ -92,7 +111,7 @@ func (s *source) run(ctx context.Context) {
 		if !ready {
 			if err = s.setup(ctx); err == nil {
 				ready = true
-				slog.Info("ready for migrations", "dashboard", s.dashboard)
+				slog.Info("ready for migrations", "dashboards", len(s.dashboards))
 			}
 		} else {
 			err = s.poll(ctx)
@@ -139,11 +158,72 @@ func (s *source) setup(ctx context.Context) error {
 	return s.rest(ctx, http.MethodPut, "/config", cfg, nil)
 }
 
+// ownerStuck is how long the owner may be unreachable or in one unfinished state
+// other than running before another dashboard gets its turn.
+const ownerStuck = 3 * time.Minute
+
 func (s *source) poll(ctx context.Context) error {
-	var q request
-	if err := s.get(ctx, s.dashboard+"/api/request", &q); err != nil {
-		return fmt.Errorf("asking the dashboard: %w", err)
+	var errs []error
+	asked := map[string]request{}
+	for _, d := range s.dashboards {
+		var q request
+		if err := s.get(ctx, d+"/api/request", &q); err != nil {
+			errs = append(errs, fmt.Errorf("asking a dashboard: %w", err))
+			continue
+		}
+		asked[d] = q
+		if s.owner == "" && q.State == "running" { // this process was restarted during a run
+			s.owner, s.alive = d, time.Now()
+		}
 	}
+	for _, d := range s.dashboards {
+		q, ok := asked[d]
+		busy := s.ownerBusy(asked)
+		switch {
+		case !ok || q.ID == "":
+		case d == s.owner || !busy:
+			if d != s.owner && q.State != "preparing" && q.State != "running" {
+				continue
+			}
+			if d != s.owner {
+				s.owner, s.state, s.alive, s.slices = d, "", time.Now(), nil
+			}
+			if err := s.handler(ctx, q); err != nil {
+				errs = append(errs, err)
+			}
+		case q.State == "preparing" && q.ID != s.refused:
+			slog.Info("refused a migration, another database is being migrated")
+			if s.answer(ctx, &plan{Request: q.ID, Error: "Another database is being migrated right now. Try again when that is finished."}) {
+				s.refused = q.ID
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *source) ownerBusy(asked map[string]request) bool {
+	if s.owner == "" {
+		return false
+	}
+	q, ok := asked[s.owner]
+	switch {
+	case !ok: // unreachable for the moment
+	case q.State == "running", q.State == "preparing" && q.ID+q.State != s.state:
+		s.state, s.alive = q.ID+q.State, time.Now()
+	case q.State == "preparing":
+	case q.State == "" && strings.HasSuffix(s.state, "preparing"): // it reports nothing while it wipes
+	default:
+		return false
+	}
+	return time.Since(s.alive) < ownerStuck
+}
+
+func (s *source) answer(ctx context.Context, p *plan) bool {
+	body, _ := json.Marshal(p)
+	return s.send(ctx, []record{{Topic: controlTopic, Key: []byte(p.Request), Value: body}})
+}
+
+func (s *source) handle(ctx context.Context, q request) error {
 	switch {
 	case q.ID == "":
 	case q.State == "preparing" && q.ID != s.planned:
@@ -152,8 +232,7 @@ func (s *source) poll(ctx context.Context) error {
 			slog.Error("cannot start this migration", "err", err)
 			p = &plan{Request: q.ID, Error: "The Postgres side reported a problem. The forwarder log on pgair-vm has the reason."}
 		}
-		body, _ := json.Marshal(p)
-		if s.send(ctx, []record{{Topic: controlTopic, Key: []byte(q.ID), Value: body}}) {
+		if s.answer(ctx, p) {
 			s.planned = q.ID
 		}
 	case q.State == "running" && q.ID != s.started:
@@ -369,3 +448,13 @@ func (s *source) call(ctx context.Context, method, url string, in, out any) erro
 }
 
 func trimURL(u string) string { return strings.TrimRight(u, "/") }
+
+// urls splits a comma-separated list of addresses.
+func urls(list string) (out []string) {
+	for _, u := range strings.Split(list, ",") {
+		if u = trimURL(strings.TrimSpace(u)); u != "" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
