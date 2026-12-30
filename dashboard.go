@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 )
@@ -33,11 +32,6 @@ type viewCache struct {
 	body []byte
 }
 
-type kafkaInfo struct {
-	expires *time.Time // when the oldest source event leaves Kafka
-	at      time.Time
-}
-
 type tableView struct {
 	Name   string `json:"name"`
 	Source int64  `json:"source"`
@@ -58,9 +52,15 @@ type migrationView struct {
 	Replicas   int         `json:"replicas"`
 	Verdict    *verdict    `json:"verdict"`
 	Error      string      `json:"error"`
-	Expires    *time.Time  `json:"kafkaExpires"`
 	Locked     bool        `json:"locked"` // no password set, so Migrate is off
 	Busy       bool        `json:"busy"`
+}
+
+func total(rows map[string]int64) (n int64) {
+	for _, r := range rows {
+		n += r
+	}
+	return n
 }
 
 func (g *migrator) look(ctx context.Context) (*migrationView, error) {
@@ -112,47 +112,10 @@ func (g *migrator) look(ctx context.Context) (*migrationView, error) {
 	if v.Flights, err = g.db.Collection("flights").EstimatedDocumentCount(ctx); err != nil {
 		return nil, err
 	}
-	v.Expires = g.expiry(ctx)
+	if c.State == stateRunning && c.StartedAt != nil && time.Since(*c.StartedAt) > time.Minute && total(rows) == 0 && v.Error == "" {
+		v.Error = "No rows have arrived from Postgres yet. Check Debezium and the forwarder on pgair-vm."
+	}
 	return v, nil
-}
-
-// expiry works out when Kafka starts deleting the source events. It is only a
-// hint on the page, so failures are ignored. Called with the view lock held.
-func (g *migrator) expiry(ctx context.Context) *time.Time {
-	if time.Since(g.kafka.at) < 5*time.Minute {
-		return g.kafka.expires
-	}
-	g.kafka.at, g.kafka.expires = time.Now(), nil
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	cfgs, err := g.adm.DescribeTopicConfigs(ctx, g.cfg.topics()...)
-	if err != nil {
-		return nil
-	}
-	first, err := g.adm.ListOffsetsAfterMilli(ctx, 0, g.cfg.topics()...)
-	if err != nil {
-		return nil
-	}
-	for _, c := range cfgs {
-		for _, kv := range c.Configs {
-			if kv.Key != "retention.ms" || kv.Value == nil {
-				continue
-			}
-			ms, err := strconv.ParseInt(*kv.Value, 10, 64)
-			if err != nil || ms < 0 {
-				continue
-			}
-			for _, o := range first[c.Name] {
-				if o.Err != nil || o.Timestamp <= 0 {
-					continue
-				}
-				if at := time.UnixMilli(o.Timestamp + ms); g.kafka.expires == nil || at.Before(*g.kafka.expires) {
-					g.kafka.expires = &at
-				}
-			}
-		}
-	}
-	return g.kafka.expires
 }
 
 func (g *migrator) serve(ctx context.Context) (stop func(), err error) {
@@ -182,7 +145,7 @@ func (g *migrator) serve(ctx context.Context) (stop func(), err error) {
 
 func (g *migrator) routes(status http.Handler) http.Handler {
 	page := bytes.Replace(pageHTML, []byte("<!--STATUS-->"), statusHTML, 1)
-	page = bytes.Replace(page, []byte("<!--COMPLEXITY-->"), complexityHTML, 1)
+	page = bytes.Replace(page, []byte("<!--COMPLEXITY-->"), bytes.Replace(complexityHTML, []byte("'/api/"), []byte("'api/"), 1), 1)
 	static := func(kind string, body []byte) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", kind)
@@ -195,6 +158,7 @@ func (g *migrator) routes(status http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/complexity", static("application/json", complexityJSON))
 	mux.Handle("GET /api/status", status)
 	mux.HandleFunc("GET /api/migration", g.serveView)
+	mux.HandleFunc("GET /api/request", g.serveRequest)
 	mux.HandleFunc("POST /api/migrate", g.serveMigrate)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -231,6 +195,23 @@ func (g *migrator) serveView(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(g.view.body)
+}
+
+// serveRequest is what the forwarder on the source VM polls. It answers from
+// memory and holds nothing secret; only the password can create a request.
+func (g *migrator) serveRequest(w http.ResponseWriter, _ *http.Request) {
+	g.mu.Lock()
+	c := g.cur
+	g.mu.Unlock()
+	out := m{"request": "", "state": "", "size": 0}
+	switch {
+	case c == nil:
+	case c.State == statePreparing && c.busy():
+		out = m{"request": c.Claim, "state": c.State, "size": c.NextSize}
+	case c.State == stateRunning || c.State == stateDone:
+		out = m{"request": c.Request, "state": c.State, "size": c.Size}
+	}
+	say(w, http.StatusOK, out)
 }
 
 func (g *migrator) serveMigrate(w http.ResponseWriter, r *http.Request) {

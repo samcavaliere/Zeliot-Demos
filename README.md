@@ -21,11 +21,12 @@ status and a report on the source schema.
 3. Turn on **Expose HTTPs Server**, port 8080, and deploy. The page is at the app's HTTPS URL.
 
 ## What Migrate does
-1. Prepares: reads the events in Kafka to count source rows and pick the sample. If Kafka no longer holds every event,
-   it stops here and nothing is wiped.
+1. Prepares: the forwarder on the source VM (branch `pgair-bridge`) polls `/api/request`, sees the request and answers
+   with row counts straight from Postgres. If it does not answer, the run stops here and nothing is wiped.
 2. Wipes: all replicas stop writing, then `bookings` and `flights` are dropped. Other collections stay.
-3. Runs: all replicas replay the topics from the start in a new consumer group (`<KAFKA_GROUP_ID>-run-...`).
-4. Checks: once everything has been read, it compares row counts, and legs without a flight, with the source.
+3. Runs: Debezium reads the rows from Postgres again, and they flow through Kafka and this transform. Each run has its
+   own consumer group, which starts after everything already in Kafka, and drops events with an older log position.
+4. Checks: once every row has arrived, it compares row counts, and legs without a flight, with the source.
 
 A sample takes the lowest booking ids with their legs, passengers and flights. Until the next full run, live changes
 to rows outside the sample are ignored. The page can be read by anyone with the link; only Migrate needs the password,

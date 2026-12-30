@@ -17,10 +17,12 @@ import (
 )
 
 // Every replica of this app runs the same code. They coordinate through one
-// record in MongoDB: the replica that gets the Migrate click plans the run,
-// waits until all replicas have stopped writing, wipes the two collections, and
-// starts the run. Each run reads Kafka in a new consumer group, because Kafka
-// does not reset the offsets of a group that is in use.
+// record in MongoDB. The replica that gets the Migrate click publishes a request,
+// which the forwarder on the source VM polls for. The forwarder answers with row
+// counts from Postgres; then all replicas stop writing, the two collections are
+// wiped, and a new consumer group starts after everything already in Kafka. When
+// the forwarder sees the run has started, it has Debezium read the rows from
+// Postgres, so a run never depends on events of earlier runs.
 
 const (
 	statePreparing = "preparing" // planning; the previous data is still there
@@ -35,22 +37,17 @@ type control struct {
 	State      string           `bson:"state"`
 	Prev       string           `bson:"prev"` // state to return to if planning fails
 	Claim      string           `bson:"claim"`
+	Request    string           `bson:"request"` // claim of the current run, which its plan is stored under
 	Run        int64            `bson:"run"`
 	Group      string           `bson:"group"`
 	Size       int              `bson:"size"`
 	Rows       map[string]int64 `bson:"rows"`
-	Ends       []endOffset      `bson:"ends"`
+	NextSize   int              `bson:"nextSize"` // size being prepared
 	StartedAt  *time.Time       `bson:"startedAt"`
 	FinishedAt *time.Time       `bson:"finishedAt"`
 	UpdatedAt  time.Time        `bson:"updatedAt"`
 	Verdict    *verdict         `bson:"verdict"`
 	Error      string           `bson:"error"`
-}
-
-type endOffset struct {
-	Topic     string `bson:"t"`
-	Partition int32  `bson:"p"`
-	Offset    int64  `bson:"o"`
 }
 
 func (c *control) busy() bool {
@@ -82,17 +79,20 @@ type migrator struct {
 	stopped               bool
 	lastErr               string
 	view                  viewCache
-	kafka                 kafkaInfo
 	login                 sync.Mutex
 	work                  sync.WaitGroup
 	pollEvery, watchEvery time.Duration
+	planWait, stall       time.Duration
+	seen                  int64 // rows at the last check, and when they last changed
+	seenAt                time.Time
 }
 
 func newMigrator(c config, db *mongo.Database, kc *kgo.Client) *migrator {
 	host, _ := os.Hostname()
 	return &migrator{cfg: c, db: db, ctl: db.Collection("migration_control"), pods: db.Collection("migration_pods"),
 		plans: db.Collection("migration_plans"), adm: kadm.NewClient(kc), pod: host + "-" + rand.Text()[:6],
-		stopped: true, onRun: func(string, time.Time) {}, pollEvery: time.Second, watchEvery: 2 * time.Second}
+		stopped: true, onRun: func(string, time.Time) {}, pollEvery: time.Second, watchEvery: 2 * time.Second,
+		planWait: 90 * time.Second, stall: 3 * time.Minute}
 }
 
 func (g *migrator) read(ctx context.Context) (*control, error) {
@@ -142,11 +142,9 @@ func (g *migrator) supervise(ctx context.Context) {
 		keep, group := (*plan)(nil), g.cfg.group
 		if c.Run > 0 {
 			group = c.Group
-			if c.Size > 0 {
-				keep = new(plan)
-				if err := g.plans.FindOne(ctx, m{"_id": c.Size}).Decode(keep); err != nil {
-					return fmt.Errorf("reading the plan: %w", err)
-				}
+			keep = new(plan)
+			if err := g.plans.FindOne(ctx, m{"_id": c.Request}).Decode(keep); err != nil {
+				return fmt.Errorf("reading the plan: %w", err)
 			}
 			g.onRun(group, *c.StartedAt)
 		}
@@ -164,12 +162,15 @@ func (g *migrator) start(ctx context.Context, run int64, group string, p *plan) 
 	g.mu.Lock()
 	g.run, g.stopped, g.proc, g.lastErr = run, false, first, ""
 	g.mu.Unlock()
-	keep := p.filter()
+	keep, minLSN := p.filter(), int64(0)
+	if p != nil {
+		minLSN = p.LSN
+	}
 	go func() {
 		defer close(done)
 		for ctx.Err() == nil {
 			err := consume(ctx, g.cfg, group, g.db, func(q *processor) {
-				q.keep, q.rows, q.rejected = keep, first.rows, first.rejected
+				q.keep, q.minLSN, q.rows, q.rejected = keep, minLSN, first.rows, first.rejected
 			})
 			if err == nil || ctx.Err() != nil {
 				return
@@ -215,30 +216,57 @@ func (g *migrator) report(ctx context.Context) error {
 	return err
 }
 
-// checkDone ends the run once the group has committed everything that was in
-// Kafka when the run started, then compares MongoDB with the source.
+// podRows adds up what all replicas have handled in a run.
+func (g *migrator) podRows(ctx context.Context, run int64) (map[string]int64, error) {
+	cur, err := g.pods.Find(ctx, m{"run": run})
+	if err != nil {
+		return nil, err
+	}
+	var pods []podDoc
+	if err := cur.All(ctx, &pods); err != nil {
+		return nil, err
+	}
+	rows := map[string]int64{}
+	for _, p := range pods {
+		for t, n := range p.Rows {
+			rows[t] += n
+		}
+	}
+	return rows, nil
+}
+
+// checkDone ends the run once every source row has been handled and MongoDB
+// matches the source. If rows stop coming before that, it ends with a mismatch.
 func (g *migrator) checkDone(ctx context.Context) error {
 	g.mu.Lock()
 	c := g.cur
 	g.mu.Unlock()
-	if c == nil || c.State != stateRunning || c.Group == "" {
+	if c == nil || c.State != stateRunning || c.Run == 0 || c.StartedAt == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	got, err := g.adm.FetchOffsets(ctx, c.Group)
+	rows, err := g.podRows(ctx, c.Run)
 	if err != nil {
 		return err
 	}
-	for _, e := range c.Ends {
-		if o, ok := got.Lookup(e.Topic, e.Partition); !ok || o.Err != nil || o.At < e.Offset {
-			return nil
-		}
+	now, sum, all := time.Now(), total(rows), true
+	for _, t := range tables {
+		all = all && rows[t] >= c.Rows[t]
 	}
-	now := time.Now()
+	if sum != g.seen || g.seenAt.Before(*c.StartedAt) {
+		g.seen, g.seenAt = sum, now
+	}
+	quiet := now.Sub(g.seenAt)
+	if sum == 0 || (!all && quiet < g.stall) {
+		return nil
+	}
 	v, err := g.verify(ctx, c.Rows)
 	if err != nil {
 		return err
+	}
+	if !v.Match && quiet < min(g.stall, 30*time.Second) {
+		return nil // a redelivered event counts twice, so the last rows may still be on their way
 	}
 	_, err = g.ctl.UpdateOne(ctx, m{"_id": "current", "run": c.Run, "state": stateRunning},
 		m{"$set": m{"state": stateDone, "finishedAt": now, "verdict": v, "updatedAt": now}})
@@ -263,7 +291,7 @@ func (g *migrator) migrate(ctx context.Context, size int) error {
 	}
 	// The old claim in the filter makes two clicks at the same moment safe.
 	res, err := g.ctl.UpdateOne(ctx, m{"_id": "current", "claim": orNil(c.Claim)},
-		m{"$set": m{"state": statePreparing, "prev": prev, "claim": claim, "error": "", "updatedAt": now}},
+		m{"$set": m{"state": statePreparing, "prev": prev, "claim": claim, "nextSize": size, "error": "", "updatedAt": now}},
 		options.UpdateOne().SetUpsert(c.Claim == ""))
 	if mongo.IsDuplicateKeyError(err) || (err == nil && res.MatchedCount+res.UpsertedCount == 0) {
 		return errBusy
@@ -325,24 +353,19 @@ func (g *migrator) orchestrate(claim string, size int, run int64) error {
 		return err
 	})
 
-	start, end, err := g.offsets(ctx)
+	p, err := g.waitPlan(ctx, claim)
 	if err != nil {
 		return err
 	}
-	p, err := g.makePlan(ctx, size, start, end)
-	if err != nil {
+	if _, err := g.plans.InsertOne(ctx, p); err != nil {
 		return err
 	}
-	var ends []endOffset
-	end.Each(func(o kadm.ListedOffset) {
-		if o.Offset > start[o.Topic][o.Partition].Offset {
-			ends = append(ends, endOffset{o.Topic, o.Partition, o.Offset})
-		}
-	})
-	began := time.Now()
-	if err := set(statePreparing, m{"state": stateWiping, "run": run, "size": size, "rows": p.Rows, "ends": ends,
-		"group":     fmt.Sprintf("%s-run-%d-%d", g.cfg.group, run, began.Unix()),
-		"startedAt": nil, "finishedAt": nil, "verdict": nil}); err != nil {
+	group := fmt.Sprintf("%s-run-%d-%d", g.cfg.group, run, time.Now().Unix())
+	if err := set(statePreparing, m{"state": stateWiping, "run": run, "size": size, "rows": p.Rows, "group": group,
+		"request": claim, "startedAt": nil, "finishedAt": nil, "verdict": nil}); err != nil {
+		return err
+	}
+	if _, err := g.plans.DeleteMany(ctx, m{"_id": m{"$ne": claim}}); err != nil {
 		return err
 	}
 	if err := g.waitStopped(ctx, run); err != nil {
@@ -357,6 +380,9 @@ func (g *migrator) orchestrate(claim string, size int, run int64) error {
 		}
 	}
 	if err := newProcessor(g.db, nil).ensureIndexes(ctx); err != nil {
+		return err
+	}
+	if err := g.skipOld(ctx, group); err != nil {
 		return err
 	}
 	slog.Info("collections wiped, starting run", "run", run, "size", size)

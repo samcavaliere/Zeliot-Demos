@@ -28,7 +28,7 @@ func keyed(r *kgo.Record, col string, id int) *kgo.Record {
 
 // source fills a simulated Kafka with n bookings, one leg and passenger each, and 2n flights.
 func source(t *testing.T, n int) (*kfake.Cluster, *kgo.Client) {
-	topics := []string{"pgair.dlq"}
+	topics := []string{"pgair.dlq", controlTopic}
 	for _, x := range tables {
 		topics = append(topics, "pgair.postgres_air."+x)
 	}
@@ -42,18 +42,21 @@ func source(t *testing.T, n int) (*kfake.Cluster, *kgo.Client) {
 		t.Fatal(err)
 	}
 	t.Cleanup(cl.Close)
-	var recs []*kgo.Record
-	for i := 1; i <= n; i++ {
-		recs = append(recs, keyed(ev("booking", "r", 2, nil, booking(i, "10.50")), "booking_id", i),
-			keyed(ev("booking_leg", "r", 2, nil, leg(i, i, 2*i, 1, false)), "booking_id", i),
-			keyed(ev("passenger", "r", 2, nil, pax(i, i, "x")), "booking_id", i),
-			keyed(ev("flight", "r", 2, nil, flight(2*i, "JFK", "LAX")), "flight_id", 2*i),
-			keyed(ev("flight", "r", 2, nil, flight(2*i-1, "JFK", "LAX")), "flight_id", 2*i-1))
-	}
-	if err := cl.ProduceSync(context.Background(), recs...).FirstErr(); err != nil {
+	if err := cl.ProduceSync(context.Background(), rows(n, 2)...).FirstErr(); err != nil {
 		t.Fatal(err)
 	}
 	return k, cl
+}
+
+func rows(n, lsn int) (recs []*kgo.Record) {
+	for i := 1; i <= n; i++ {
+		recs = append(recs, keyed(ev("booking", "r", lsn, nil, booking(i, "10.50")), "booking_id", i),
+			keyed(ev("booking_leg", "r", lsn, nil, leg(i, i, 2*i, 1, false)), "booking_id", i),
+			keyed(ev("passenger", "r", lsn, nil, pax(i, i, "x")), "booking_id", i),
+			keyed(ev("flight", "r", lsn, nil, flight(2*i, "JFK", "LAX")), "flight_id", 2*i),
+			keyed(ev("flight", "r", lsn, nil, flight(2*i-1, "JFK", "LAX")), "flight_id", 2*i-1))
+	}
+	return recs
 }
 
 type replica struct {
@@ -72,7 +75,7 @@ func startReplica(t *testing.T, k *kfake.Cluster, db *mongo.Database) *replica {
 	// Its own Mongo client, as a real replica has.
 	mc, _ := mongo.Connect(options.Client().ApplyURI(os.Getenv("TEST_MONGO_URI")))
 	g := newMigrator(c, mc.Database(db.Name()), kc)
-	g.pollEvery, g.watchEvery = 100*time.Millisecond, 200*time.Millisecond
+	g.pollEvery, g.watchEvery, g.planWait, g.stall = 100*time.Millisecond, 200*time.Millisecond, 8*time.Second, 6*time.Second
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { g.supervise(ctx); close(done) }()
@@ -123,6 +126,60 @@ func (r *replica) waitFor(t *testing.T, what string, ok func(migrationView) bool
 	return v
 }
 
+// vm stands in for the forwarder and Debezium: it answers requests and, once a
+// run has started, sends the rows of n bookings with fresh log positions.
+type vm struct {
+	r     *replica
+	cl    *kgo.Client
+	n     int
+	lsn   int
+	drop  int    // passengers to lose on the way
+	fault string // answer with this error
+}
+
+func (v *vm) run(ctx context.Context) {
+	planned, started := "", ""
+	for ; ctx.Err() == nil; time.Sleep(50 * time.Millisecond) {
+		w := httptest.NewRecorder()
+		v.r.h.ServeHTTP(w, httptest.NewRequest("GET", "/api/request", nil))
+		var q struct {
+			Request, State string
+			Size           int
+		}
+		json.Unmarshal(w.Body.Bytes(), &q)
+		n, flights := v.n, 2*v.n
+		if q.Size > 0 {
+			n, flights = q.Size, q.Size
+		}
+		switch {
+		case q.State == statePreparing && q.Request != planned:
+			planned = q.Request
+			v.lsn += 100
+			p := plan{Request: q.Request, Error: v.fault, LSN: int64(v.lsn), Rows: map[string]int64{
+				"booking": int64(n), "booking_leg": int64(n), "passenger": int64(n), "flight": int64(flights)}}
+			if q.Size > 0 {
+				p.MaxBooking = int64(n)
+				for i := 1; i <= n; i++ {
+					p.Flights = append(p.Flights, int64(2*i))
+				}
+			}
+			b, _ := json.Marshal(p)
+			v.cl.ProduceSync(ctx, &kgo.Record{Topic: controlTopic, Value: b})
+		case q.State == stateRunning && q.Request != started:
+			started = q.Request
+			// Leftovers of an earlier run arrive late and must not count.
+			v.cl.ProduceSync(ctx, keyed(ev("booking", "r", v.lsn-50, nil, booking(1, "1.00")), "booking_id", 1))
+			recs := rows(n, v.lsn+1)
+			for i := range recs {
+				if strings.HasSuffix(recs[i].Topic, ".passenger") && i/5 < v.drop {
+					recs[i].Value = nil
+				}
+			}
+			v.cl.ProduceSync(ctx, recs...)
+		}
+	}
+}
+
 func finished(run int64) func(migrationView) bool {
 	return func(v migrationView) bool { return v.Run == run && v.State == stateDone }
 }
@@ -131,6 +188,9 @@ func TestMigrate(t *testing.T) {
 	db := testDB(t)
 	k, cl := source(t, 600)
 	a, b := startReplica(t, k, db), startReplica(t, k, db)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go (&vm{r: b, cl: cl, n: 600}).run(ctx)
 
 	// Before any click it is the plain transform.
 	a.waitFor(t, "the first load", func(v migrationView) bool { return v.Bookings == 600 && v.Flights == 1200 && v.Replicas == 2 })
@@ -157,8 +217,8 @@ func TestMigrate(t *testing.T) {
 	}
 
 	// Live changes still arrive after the run; ones outside the sample do not.
-	cl.ProduceSync(context.Background(), keyed(ev("booking", "u", 9, nil, booking(7, "77.00")), "booking_id", 7),
-		keyed(ev("booking", "u", 9, nil, booking(500, "77.00")), "booking_id", 500))
+	cl.ProduceSync(context.Background(), keyed(ev("booking", "u", 9999, nil, booking(7, "77.00")), "booking_id", 7),
+		keyed(ev("booking", "u", 9999, nil, booking(500, "77.00")), "booking_id", 500))
 	f := &fixture{t: t, p: newProcessor(db, nil)}
 	for end := time.Now().Add(10 * time.Second); fmt.Sprint(f.get(7)["price"]) != "77.00"; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(end) {
@@ -170,7 +230,7 @@ func TestMigrate(t *testing.T) {
 	if code, s := b.press(0, "pw"); code != 202 {
 		t.Fatal(code, s)
 	}
-	b.waitFor(t, "run 2 to start", func(v migrationView) bool { return v.Run == 2 && v.State != stateWiping })
+	b.waitFor(t, "run 2 to start", func(v migrationView) bool { return v.Run == 2 && v.State == stateRunning })
 	if code, s := a.press(0, "pw"); code != 202 {
 		t.Fatal(code, s)
 	}
@@ -188,24 +248,35 @@ func TestMigrate(t *testing.T) {
 	c.waitFor(t, "the new replica", func(v migrationView) bool { return v.Replicas >= 2 && v.State == stateDone && v.Bookings == 100 })
 }
 
-func TestMigrateRefusesWhenKafkaExpired(t *testing.T) {
+func TestMigrateKeepsDataWhenTheSourceFails(t *testing.T) {
 	db := testDB(t)
-	k, _ := source(t, 50)
+	k, cl := source(t, 50)
 	r := startReplica(t, k, db)
 	r.waitFor(t, "the first load", func(v migrationView) bool { return v.Bookings == 50 })
-	ends, err := r.g.adm.ListEndOffsets(context.Background(), "pgair.postgres_air.passenger")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.g.adm.DeleteRecords(context.Background(), ends.Offsets()); err != nil {
-		t.Fatal(err)
-	}
-	if code, s := r.press(0, "pw"); code != 202 {
-		t.Fatal(code, s)
-	}
-	v := r.waitFor(t, "the refusal", func(v migrationView) bool { return v.Error != "" })
+	r.press(0, "pw") // nobody answers
+	v := r.waitFor(t, "the refusal", func(v migrationView) bool { return strings.Contains(v.Error, "did not answer") })
 	if v.State != "" || v.Bookings != 50 || !strings.Contains(v.Error, "Nothing was wiped") {
 		t.Fatalf("%+v", v)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	src := &vm{r: r, cl: cl, n: 50, fault: "Debezium is down."}
+	go src.run(ctx)
+	r.press(0, "pw")
+	r.waitFor(t, "the source's error", func(v migrationView) bool { return strings.Contains(v.Error, "Debezium is down.") && v.Bookings == 50 })
+}
+
+func TestMigrateReportsMissingRows(t *testing.T) {
+	db := testDB(t)
+	k, cl := source(t, 50)
+	r := startReplica(t, k, db)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go (&vm{r: r, cl: cl, n: 50, drop: 3}).run(ctx)
+	r.waitFor(t, "the first load", func(v migrationView) bool { return v.Bookings == 50 })
+	r.press(0, "pw")
+	if v := r.waitFor(t, "the end", finished(1)); v.Verdict.Match || v.Verdict.Rows["passenger"] != 47 {
+		t.Fatalf("%+v", v.Verdict)
 	}
 }
 
