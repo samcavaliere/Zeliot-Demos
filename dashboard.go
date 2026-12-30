@@ -126,7 +126,7 @@ func (g *migrator) look(ctx context.Context) (*migrationView, error) {
 		return nil, err
 	}
 	if c.State == stateRunning && c.StartedAt != nil && time.Since(*c.StartedAt) > time.Minute && total(rows) == 0 && v.Error == "" {
-		v.Error = "No rows have arrived from Postgres yet. Check Debezium and the forwarder on pgair-vm."
+		v.Error = "No rows have arrived from Postgres yet. Check the Postgres CDC app in Condense."
 	}
 	return v, nil
 }
@@ -219,7 +219,7 @@ func (g *migrator) serveView(w http.ResponseWriter, _ *http.Request) {
 	w.Write(g.view.body)
 }
 
-// serveRequest is what the forwarder on the source VM polls. It answers from
+// serveRequest is what the CDC app polls. It answers from
 // memory and holds nothing secret; only the password can create a request.
 func (g *migrator) serveRequest(w http.ResponseWriter, _ *http.Request) {
 	g.mu.Lock()

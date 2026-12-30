@@ -19,10 +19,10 @@ import (
 
 // Every replica of this app runs the same code. They coordinate through one
 // record in MongoDB. The replica that gets the Migrate click publishes a request,
-// which the forwarder on the source VM polls for. The forwarder answers with row
+// which the CDC app polls for. The CDC app answers with row
 // counts from Postgres; then all replicas stop writing, the two collections are
 // wiped, and a new consumer group starts after everything already in Kafka. When
-// the forwarder sees the run has started, it has Debezium read the rows from
+// the CDC app sees the run has started, it has Debezium read the rows from
 // Postgres, so a run never depends on events of earlier runs.
 
 const (

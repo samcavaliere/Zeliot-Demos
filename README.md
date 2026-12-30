@@ -21,7 +21,7 @@ status and a report on the source schema.
 3. Turn on **Expose HTTPs Server**, port 8080, and deploy. The page is at the app's HTTPS URL.
 
 ## What Migrate does
-1. Prepares: the forwarder on the source VM (branch `pgair-bridge`) polls `/api/request`, sees the request and answers
+1. Prepares: the Postgres CDC app polls `/api/request`, sees the request and answers
    with row counts straight from Postgres. If it does not answer, the run stops here and nothing is wiped.
 2. Wipes: all replicas stop writing, then `bookings` and `flights` are dropped. Other collections stay.
 3. Runs: Debezium reads the rows from Postgres again, and they flow through Kafka and this transform. Each run has its
