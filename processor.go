@@ -37,6 +37,7 @@ type processor struct {
 	dlq               func(context.Context, *kgo.Record, error) error
 	written, rejected *atomic.Int64
 	rows              map[string]*atomic.Int64          // events handled per table
+	minLSN            int64                             // older events belong to earlier runs
 	keep              func(table string, id int64) bool // nil keeps everything
 }
 
@@ -93,7 +94,7 @@ func (p *processor) process(ctx context.Context, recs []*kgo.Record) error {
 		if p.keep != nil && !p.keep(tableOf(r.Topic), recordID(r)) {
 			continue // outside the demo sample
 		}
-		handled[tableOf(r.Topic)]++
+		stale := false
 		err := func() error {
 			if len(r.Value) > maxEventBytes {
 				return fmt.Errorf("event is %d bytes, limit is %d", len(r.Value), maxEventBytes)
@@ -101,6 +102,10 @@ func (p *processor) process(ctx context.Context, recs []*kgo.Record) error {
 			e, err := parseEvent(r.Value)
 			if err != nil {
 				return err
+			}
+			if e.LSN < p.minLSN {
+				stale = true
+				return nil
 			}
 			switch e.Table {
 			case "flight":
@@ -165,6 +170,9 @@ func (p *processor) process(ctx context.Context, recs []*kgo.Record) error {
 			}
 			return nil
 		}()
+		if !stale {
+			handled[tableOf(r.Topic)]++
+		}
 		if err != nil {
 			if err := p.reject(ctx, r, err); err != nil {
 				return err
