@@ -1,35 +1,32 @@
-# pgair-bridge: Postgres CDC into Condense over HTTPS
+# Postgres CDC for Condense
 
-Gets Debezium change events from a source VM into Condense Kafka when the VM cannot reach the broker port.
-The VM only needs outbound HTTPS.
+One app that reads Postgres and writes every change to Kafka. Debezium Server does the reading; a small Go program
+starts it, watches it, and has it read the tables again when a migration dashboard asks for that. There is no VM
+program, no Kafka Connect and no bridge.
 
-```
-VM: Postgres -> Debezium -> local Kafka -> forwarder --HTTPS--> Condense: pgair-bridge -> Condense Kafka -> pgair transform -> MongoDB
-```
+- `main.go`: settings, health page. `debezium.go`: runs Debezium. `source.go`: answers Migrate. `compare.go`: the
+  dashboard's query examples. `application.properties`: the Debezium settings.
+- `setup-postgres.sh`: prepares the source (TLS, a read-only login, access rules, publication).
+- `build.sh`: makes `app-bin` and `debezium.tar.gz`. Both are committed, so Condense only copies files.
 
-- `main.go`: **pgair-bridge**, a Condense app. `POST /v1/records` with `Authorization: Bearer <BRIDGE_TOKEN>` and
-  `{"records":[{"topic","key","value"}]}` (key/value base64). Produces the batch in order and answers 200 only after
-  Kafka acknowledges every record, so the forwarder retries anything not confirmed. Only topics starting with
-  `TOPIC_PREFIX` are accepted. Creates missing topics with `TOPIC_PARTITIONS` if the user is allowed to. `GET /healthz` shows counts.
-- `forwarder/`: runs on the VM. Reads `^pgair\.postgres_air\..*` from the local Kafka, sends batches of up to `BATCH_BYTES`,
-  commits local offsets after a 200. Topic, key (booking_id) and value are passed through unchanged, so keys,
-  partitioning, `lsn` and deletes reach the transform exactly as Debezium wrote them.
-  With `DASHBOARD_URL` set it also serves the dashboard's Migrate button: it polls `<dashboard>/api/request`, counts the
-  chosen rows in Postgres, sends the counts to topic `pgair.control` through the bridge, and once MongoDB is wiped has
-  Debezium read those rows (signalled blocking snapshots, in slices). Install it with `update-forwarder.sh <dashboard URL>`.
-  Several dashboards, each with its own database, can share one source: list all their URLs. They migrate one at a time;
-  a request during another one's run is refused before anything is wiped.
-- `pgair-vm.sh`: one script on the VM. `bridge` (main path) or `local` (backup: transform on the VM, Atlas db `pgair_vmtest`),
-  plus `status` and `down`. It trims postgres_air to `KEEP` bookings (asks first, keeps the dump), starts Kafka and
-  Debezium, and ends with Postgres vs MongoDB counts. Secrets are asked at hidden prompts.
+## Run in Condense
+1. In the app's editor: `rm -rf /tmp/z && git clone -q --depth 1 -b pgair-cdc https://github.com/samcavaliere/Zeliot-Demos /tmp/z && cp -r /tmp/z/* /home/condense/workspace/`
+2. ENV fields: see `.env.example`. Mark `KAFKA_PASSWORD` and `PG_PASSWORD` as passwords.
+3. Turn on **Expose HTTPs Server**, port 8080. One replica only. 1 CPU and 1000 MiB read about 25,000 rows/s in a local
+   test; 500m and 700 MiB also work, at about half the speed.
 
-## Deploy the bridge in Condense
-1. Applications > Create Application, Go. In its terminal:
+`GET /healthz` returns `{"ok":true,"batches":n,"records":n}`; `ok` is false while Debezium is not running.
 
-       rm -rf /tmp/zb && git clone -q --depth 1 -b pgair-bridge https://github.com/samcavaliere/Zeliot-Demos /tmp/zb
-       rm -rf /tmp/zb/.git && rm -rf /home/condense/workspace/* && cp -r /tmp/zb/. /home/condense/workspace/
+## How it works
+- The replication slot `condense_cdc` in Postgres keeps the position, so the app stores nothing and can be restarted at
+  any time. A few events may then be sent twice, which the transform allows for.
+- **If the app is removed, drop the slot**, or Postgres keeps its log files forever:
+  `SELECT pg_drop_replication_slot('condense_cdc')`
+- Migrate: the app polls `<dashboard>/api/request` every second, answers with row counts on topic `pgair.control`, and
+  once MongoDB is wiped signals Debezium (through a local file) to read the rows, in slices of 20,000 bookings. If
+  Debezium stops or does not react, it is started again and the slice is repeated. One migration at a time.
+- The login can only read the four tables and call one function that adds the demo indexes for the query examples.
 
-2. ENV fields from `.env.example`; mark `KAFKA_PASSWORD` and `BRIDGE_TOKEN` as passwords. Turn on **Expose HTTPs Server**, port 8080.
-3. Publish, deploy, copy the HTTPS URL. `curl <url>/healthz` should print `{"ok":true,...}`.
-
-Builds with Go 1.26. Tested end to end with the condense-pgair transform (counts, updates, deletes, topic creation).
+## Test
+    docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16
+    TEST_PG_DSN=postgres://postgres:postgres@localhost:5432/postgres go test ./...

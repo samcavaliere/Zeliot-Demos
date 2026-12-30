@@ -1,51 +1,34 @@
-// pgair-bridge runs inside Condense. It accepts batches of Kafka records over HTTPS
-// (sent by the forwarder on the source VM) and produces them, in order, to the
-// Condense Kafka. A batch is acknowledged only after Kafka has accepted every record.
+// Postgres CDC: one app that reads Postgres and writes every change to Kafka.
+// Debezium Server does the reading. This program starts it, watches it, and has
+// it read the tables again whenever a migration dashboard asks for that.
 package main
 
 import (
 	"context"
-	"crypto/subtle"
+	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
-	"strconv"
+	"path/filepath"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
-
-	"crypto/tls"
 
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sasl/scram"
 )
 
-// Record is one Kafka record. Key and Value are raw bytes (base64 in JSON); a null Value is a tombstone.
-type Record struct {
-	Topic string `json:"topic"`
-	Key   []byte `json:"key"`
-	Value []byte `json:"value"`
-}
+var tables = []string{"flight", "booking", "booking_leg", "passenger"}
 
-type batch struct {
-	Records []Record `json:"records"`
-}
-
-type config struct {
-	brokers               []string
-	user, pass, mechanism string
-	tls                   bool
-	token, port, prefix   string
-	partitions            int32
-	maxBody               int64
-}
+const topicPrefix = "pgair." + schema
 
 func env(k, def string) string {
 	if v := strings.TrimSpace(os.Getenv(k)); v != "" {
@@ -54,197 +37,149 @@ func env(k, def string) string {
 	return def
 }
 
-func loadConfig() (config, error) {
-	p, err := strconv.Atoi(env("TOPIC_PARTITIONS", "12"))
-	if err != nil || p < 1 {
-		return config{}, fmt.Errorf("TOPIC_PARTITIONS must be a positive number")
-	}
-	c := config{
-		user: env("KAFKA_USERNAME", ""), pass: os.Getenv("KAFKA_PASSWORD"),
-		mechanism: strings.ToUpper(env("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")),
-		tls:       env("KAFKA_SSL", "false") == "true",
-		token:     os.Getenv("BRIDGE_TOKEN"), port: env("PORT", "8080"),
-		prefix:     env("TOPIC_PREFIX", "pgair."),
-		partitions: int32(p), maxBody: 16 << 20,
-	}
-	if b := env("KAFKA_BROKERS", ""); b != "" {
-		c.brokers = strings.Split(b, ",")
-	}
-	if len(c.brokers) == 0 {
-		return c, errors.New("KAFKA_BROKERS must be set")
-	}
-	if len(c.token) < 16 {
-		return c, errors.New("BRIDGE_TOKEN must be set (at least 16 characters)")
-	}
-	return c, nil
-}
-
-func (c config) kafkaOpts() ([]kgo.Opt, error) {
-	opts := []kgo.Opt{
-		kgo.SeedBrokers(c.brokers...),
-		kgo.RequiredAcks(kgo.AllISRAcks()),
-		kgo.AllowAutoTopicCreation(),
-		kgo.RecordDeliveryTimeout(60 * time.Second),
-		kgo.ProducerBatchMaxBytes(1 << 20),
-		kgo.ProducerLinger(5 * time.Millisecond),
-	}
-	if c.user != "" {
-		auth := scram.Auth{User: c.user, Pass: c.pass}
-		switch c.mechanism {
-		case "SCRAM-SHA-512":
-			opts = append(opts, kgo.SASL(auth.AsSha512Mechanism()))
-		case "SCRAM-SHA-256":
-			opts = append(opts, kgo.SASL(auth.AsSha256Mechanism()))
-		default:
-			return nil, fmt.Errorf("unsupported KAFKA_SASL_MECHANISM %q", c.mechanism)
-		}
-	}
-	if c.tls {
-		opts = append(opts, kgo.DialTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}))
-	}
-	return opts, nil
-}
-
-type server struct {
-	cfg    config
-	cl     *kgo.Client
-	adm    *kadm.Client
-	mu     sync.Mutex // one batch at a time keeps the forwarder's order across requests
-	known  sync.Map   // topics already checked
-	counts struct {
-		sync.Mutex
-		batches, records int64
-	}
-}
-
-// ensureTopics creates missing topics with cfg.partitions. Failure (e.g. no ACL) is logged;
-// producing still works if the broker auto-creates or the topics already exist.
-func (s *server) ensureTopics(ctx context.Context, topics []string) {
-	var missing []string
-	for _, t := range topics {
-		if _, ok := s.known.Load(t); !ok {
-			missing = append(missing, t)
-		}
-	}
-	if len(missing) == 0 {
-		return
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	res, err := s.adm.CreateTopics(ctx, s.cfg.partitions, -1, nil, missing...)
-	if err != nil {
-		slog.Warn("topic check failed; relying on existing or auto-created topics", "err", err)
-	}
-	for _, r := range res {
-		if r.Err == nil {
-			slog.Info("topic created", "topic", r.Topic, "partitions", s.cfg.partitions)
-		} else if !strings.Contains(r.Err.Error(), "TOPIC_ALREADY_EXISTS") {
-			slog.Warn("could not create topic", "topic", r.Topic, "err", r.Err)
-		}
-	}
-	for _, t := range missing {
-		s.known.Store(t, true)
-	}
-}
-
-func (s *server) authorized(r *http.Request) bool {
-	got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	return subtle.ConstantTimeCompare([]byte(got), []byte(s.cfg.token)) == 1
-}
-
-func (s *server) records(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
-		return
-	}
-	if !s.authorized(r) {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
-	}
-	var b batch
-	if err := json.NewDecoder(io.LimitReader(r.Body, s.cfg.maxBody)).Decode(&b); err != nil {
-		http.Error(w, "bad JSON: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	topics := map[string]bool{}
-	recs := make([]*kgo.Record, 0, len(b.Records))
-	for i, rec := range b.Records {
-		if !strings.HasPrefix(rec.Topic, s.cfg.prefix) {
-			http.Error(w, fmt.Sprintf("record %d: topic %q not allowed", i, rec.Topic), http.StatusBadRequest)
-			return
-		}
-		topics[rec.Topic] = true
-		recs = append(recs, &kgo.Record{Topic: rec.Topic, Key: rec.Key, Value: rec.Value})
-	}
-	list := make([]string, 0, len(topics))
-	for t := range topics {
-		list = append(list, t)
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ensureTopics(r.Context(), list)
-	// ProduceSync keeps per-partition order and returns once every record is acknowledged.
-	if err := s.cl.ProduceSync(r.Context(), recs...).FirstErr(); err != nil {
-		slog.Error("produce failed; batch not acknowledged", "records", len(recs), "err", err)
-		http.Error(w, "kafka: "+err.Error(), http.StatusBadGateway)
-		return
-	}
-	s.counts.Lock()
-	s.counts.batches++
-	s.counts.records += int64(len(recs))
-	s.counts.Unlock()
-	w.Header().Set("Content-Type", "application/json")
-	fmt.Fprintf(w, `{"accepted":%d}`, len(recs))
-}
-
-func (s *server) health(w http.ResponseWriter, _ *http.Request) {
-	s.counts.Lock()
-	defer s.counts.Unlock()
-	fmt.Fprintf(w, `{"ok":true,"batches":%d,"records":%d}`, s.counts.batches, s.counts.records)
-}
-
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
-	cfg, err := loadConfig()
-	if err != nil {
-		slog.Error("config", "err", err)
-		os.Exit(1)
-	}
-	opts, err := cfg.kafkaOpts()
-	if err != nil {
-		slog.Error("config", "err", err)
-		os.Exit(1)
-	}
-	cl, err := kgo.NewClient(opts...)
-	if err != nil {
-		slog.Error("kafka client", "err", err)
-		os.Exit(1)
-	}
-	defer cl.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	pctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	if err := cl.Ping(pctx); err != nil {
-		slog.Warn("kafka not reachable yet", "err", err)
-	}
-	cancel()
-
-	s := &server{cfg: cfg, cl: cl, adm: kadm.NewClient(cl)}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/v1/records", s.records)
-	mux.HandleFunc("/healthz", s.health)
-	mux.HandleFunc("/", s.health)
-	srv := &http.Server{Addr: ":" + cfg.port, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		<-ctx.Done()
-		sctx, c := context.WithTimeout(context.Background(), 30*time.Second)
-		defer c()
-		_ = srv.Shutdown(sctx)
-	}()
-	slog.Info("bridge started", "port", cfg.port, "topicPrefix", cfg.prefix)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		slog.Error("http", "err", err)
+	if err := run(ctx); err != nil {
+		slog.Error("stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+func run(ctx context.Context) error {
+	for _, k := range []string{"KAFKA_BROKERS", "PG_HOST", "PG_PASSWORD", "DASHBOARD_URL"} {
+		if env(k, "") == "" {
+			return fmt.Errorf("%s must be set", k)
+		}
+	}
+	dir, err := os.MkdirTemp("", "cdc")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+
+	// Postgres: the certificate is checked against PG_CA unless that is left empty for a local test.
+	mode, ca := "disable", filepath.Join(dir, "ca.pem")
+	if v := env("PG_CA", ""); v != "" {
+		pem, err := base64.StdEncoding.DecodeString(v)
+		if err != nil {
+			return fmt.Errorf("PG_CA is not base64")
+		}
+		if err := os.WriteFile(ca, pem, 0o600); err != nil {
+			return err
+		}
+		mode = "verify-full"
+	} else if env("PG_PLAINTEXT", "") != "yes" {
+		return fmt.Errorf("PG_CA must be set")
+	}
+	dsn := url.URL{Scheme: "postgres", User: url.UserPassword(env("PG_USER", "condense_cdc"), os.Getenv("PG_PASSWORD")),
+		Host: net.JoinHostPort(env("PG_HOST", ""), env("PG_PORT", "5432")), Path: "/" + env("PG_DB", "postgres_air")}
+	q := url.Values{"sslmode": {mode}, "connect_timeout": {"10"}}
+	if mode != "disable" {
+		q.Set("sslrootcert", ca)
+	}
+	dsn.RawQuery = q.Encode()
+
+	// Kafka
+	user, pass, mech := env("KAFKA_USERNAME", ""), os.Getenv("KAFKA_PASSWORD"), strings.ToUpper(env("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512"))
+	secure := env("KAFKA_SSL", "false") == "true"
+	opts := []kgo.Opt{kgo.SeedBrokers(strings.Split(env("KAFKA_BROKERS", ""), ",")...), kgo.AllowAutoTopicCreation(),
+		kgo.RecordDeliveryTimeout(30 * time.Second)}
+	protocol, jaas := "PLAINTEXT", ""
+	if user != "" {
+		auth := scram.Auth{User: user, Pass: pass}
+		m := auth.AsSha512Mechanism()
+		if mech == "SCRAM-SHA-256" {
+			m = auth.AsSha256Mechanism()
+		}
+		opts = append(opts, kgo.SASL(m))
+		esc := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+		protocol = "SASL_PLAINTEXT"
+		jaas = fmt.Sprintf(`org.apache.kafka.common.security.scram.ScramLoginModule required username="%s" password="%s";`, esc.Replace(user), esc.Replace(pass))
+	}
+	if secure {
+		opts = append(opts, kgo.DialTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}))
+		protocol = strings.Replace(protocol, "PLAINTEXT", "SSL", 1)
+	}
+	kc, err := kgo.NewClient(opts...)
+	if err != nil {
+		return err
+	}
+	defer kc.Close()
+	adm := kadm.NewClient(kc)
+	var topics []string
+	for _, t := range tables {
+		topics = append(topics, topicPrefix+t)
+	}
+	counts := func(ctx context.Context) (map[string]int64, error) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		ends, err := adm.ListEndOffsets(ctx, topics...)
+		if err != nil {
+			return nil, fmt.Errorf("kafka: %w", err)
+		}
+		out := map[string]int64{}
+		ends.Each(func(o kadm.ListedOffset) {
+			if o.Err == nil { // a missing topic holds nothing
+				out[strings.TrimPrefix(o.Topic, topicPrefix)] += o.Offset
+			}
+		})
+		return out, nil
+	}
+
+	home := env("DEBEZIUM_HOME", "/debezium")
+	d := &debezium{file: filepath.Join(dir, "signals"),
+		args: append(append([]string{"java"}, strings.Fields(env("JAVA_OPTS", "-Xmx384m -XX:+UseSerialGC -XX:MaxMetaspaceSize=128m"))...),
+			"-cp", home+"/runner.jar:"+home+"/config:"+home+"/lib/*", "io.debezium.server.Main"),
+		env: []string{"KAFKA_PROTOCOL=" + protocol, "KAFKA_JAAS=" + jaas, "PG_SSLMODE=" + mode, "PG_CA_FILE=" + ca,
+			"SIGNAL_FILE=" + filepath.Join(dir, "signals")}}
+	s := &source{dashboards: urls(env("DASHBOARD_URL", "")), dsn: dsn.String(), hc: &http.Client{}, dbz: d, counts: counts,
+		send: func(ctx context.Context, r *kgo.Record) bool {
+			err := kc.ProduceSync(ctx, r).FirstErr()
+			if err != nil {
+				slog.Warn("cannot write to Kafka", "err", err)
+			}
+			return err == nil
+		}}
+	s.handler = s.handle
+
+	// Health and counters. The counters follow the Kafka topics, once every few seconds.
+	var batches, records atomic.Int64
+	srv := &http.Server{Addr: ":" + env("PORT", "8080"), ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"ok": d.up(r.Context()), "batches": batches.Load(), "records": records.Load()})
+	})}
+	go srv.ListenAndServe()
+	defer srv.Close()
+	go func() {
+		for last := int64(-1); ctx.Err() == nil; {
+			if now, err := counts(ctx); err != nil {
+				slog.Warn("cannot read the topics", "err", err)
+			} else {
+				sum := int64(0)
+				for _, n := range now {
+					sum += n
+				}
+				if last >= 0 && sum > last {
+					batches.Add(1)
+					records.Add(sum - last)
+					slog.Info("progress", "events", records.Load())
+				}
+				last = sum
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(5 * time.Second):
+			}
+		}
+	}()
+	go s.run(ctx)
+	slog.Info("Postgres CDC started", "dashboards", len(s.dashboards))
+	d.run(ctx)
+	return nil
 }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,32 +9,27 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/twmb/franz-go/pkg/kadm"
-	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-// source answers the dashboard's Migrate button. The dashboard cannot reach this
-// VM, so this side polls it. For each new request it counts the rows in Postgres
-// and sends the counts through the bridge. Once the dashboard has wiped MongoDB
-// and says the run has started, it signals Debezium to read those rows again.
+// source answers the dashboard's Migrate button. It asks the dashboards every
+// second whether there is a request. For a new one it counts the rows in Postgres
+// and sends the counts through Kafka. Once the dashboard has wiped MongoDB and
+// says the run has started, it signals Debezium to read those rows again.
 //
 // There can be several dashboards, each writing to its own database. They read
 // the same topics, so only one of them can migrate at a time; a request from
 // another one is refused before anything is wiped.
 type source struct {
-	dashboards   []string
-	dsn, connect string // connect = base URL of the connector in Kafka Connect
-	brokers      string
-	kafka        *kgo.Client
-	hc           *http.Client
-	send         func(context.Context, []record) bool
-	cutoff       atomic.Int64 // change events written before this (ms) are dropped, not sent
+	dashboards []string
+	dsn        string
+	hc         *http.Client
+	dbz        *debezium
+	send       func(context.Context, *kgo.Record) bool
+	counts     func(context.Context) (map[string]int64, error) // events per table in Kafka so far
 
 	owner   string    // dashboard whose migration was handled last
 	refused string    // last request turned down
@@ -44,14 +38,15 @@ type source struct {
 
 	handler func(context.Context, request) error // handle, or a stand-in in tests
 
-	planned string  // last request answered
-	started string  // last request whose reading has begun
-	asked   string  // last question answered
-	slices  []slice // what is left to read; the first one is being read
+	planned string            // last request answered
+	started string            // last request whose reading has begun
+	asked   map[string]string // last question answered, per dashboard
+	slices  []slice           // what is left to read; the first one is being read
 
-	mu       sync.Mutex
-	seen     map[string]int64 // change events per table since the last signal
+	base     map[string]int64 // counts at the last signal
+	seen     int64            // events since then
 	signalAt time.Time        // last signal, or last event after it
+	resent   int              // signals repeated without any event in between
 }
 
 // slice is a part of the tables small enough for Debezium to read in seconds.
@@ -68,29 +63,9 @@ const (
 	resendAfter      = 20 * time.Second
 )
 
-// stale tells whether an event was read from the tables for an earlier migration.
-// With one dashboard every older event is, as its database has been wiped. With
-// several, changes still have to reach the databases that were not wiped.
-func (s *source) stale(at time.Time, value []byte) bool {
-	return at.UnixMilli() < s.cutoff.Load() && (len(s.dashboards) == 1 || bytes.Contains(value, []byte(`"op":"r"`)))
-}
-
-// saw counts the events passing through the forwarder.
-func (s *source) saw(topic string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.seen != nil {
-		s.seen[topic[strings.LastIndexByte(topic, '.')+1:]]++
-		s.signalAt = time.Now()
-	}
-}
-
 const (
-	signalTopic  = "pgair.signals"
 	controlTopic = "pgair.control"
 	schema       = "postgres_air."
-
-	jsonConverter = "org.apache.kafka.connect.json.JsonConverter"
 )
 
 type request struct {
@@ -110,16 +85,8 @@ type plan struct {
 }
 
 func (s *source) run(ctx context.Context) {
-	for ready := false; ctx.Err() == nil; {
-		var err error
-		if !ready {
-			if err = s.setup(ctx); err == nil {
-				ready = true
-				slog.Info("ready for migrations", "dashboards", len(s.dashboards))
-			}
-		} else {
-			err = s.poll(ctx)
-		}
+	for ctx.Err() == nil {
+		err := s.poll(ctx)
 		wait := time.Second
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("migration source", "err", err)
@@ -130,39 +97,6 @@ func (s *source) run(ctx context.Context) {
 		case <-time.After(wait):
 		}
 	}
-}
-
-// setup lets Debezium take signals from Kafka. It also turns off Debezium's own
-// first snapshot, so a restart never re-reads whole tables.
-func (s *source) setup(ctx context.Context) error {
-	res, err := kadm.NewClient(s.kafka).CreateTopic(ctx, 1, 1, nil, signalTopic)
-	if err == nil {
-		err = res.Err
-	}
-	if err != nil && !errors.Is(err, kerr.TopicAlreadyExists) {
-		return fmt.Errorf("signal topic: %w", err)
-	}
-	cfg := map[string]string{}
-	if err := s.rest(ctx, http.MethodGet, "/config", nil, &cfg); err != nil {
-		return err
-	}
-	changed := false
-	for k, v := range map[string]string{
-		"signal.enabled.channels": "source,kafka", "signal.kafka.topic": signalTopic,
-		"signal.kafka.bootstrap.servers": s.brokers, "signal.poll.interval.ms": "1000", "snapshot.mode": "no_data",
-		// Without this, every event carries a full description of its table, several times the size of the row.
-		"key.converter": jsonConverter, "key.converter.schemas.enable": "false",
-		"value.converter": jsonConverter, "value.converter.schemas.enable": "false",
-	} {
-		if cfg[k] != v {
-			cfg[k], changed = v, true
-		}
-	}
-	if !changed {
-		return nil
-	}
-	slog.Info("changing the Debezium settings")
-	return s.rest(ctx, http.MethodPut, "/config", cfg, nil)
 }
 
 // ownerStuck is how long the owner may be unreachable or in one unfinished state
@@ -206,7 +140,7 @@ func (s *source) poll(ctx context.Context) error {
 		}
 	}
 	for _, d := range s.dashboards {
-		s.compare(ctx, asked[d].Ask, s.ownerBusy(asked))
+		s.compare(ctx, d, asked[d].Ask, s.ownerBusy(asked))
 	}
 	return errors.Join(errs...)
 }
@@ -230,7 +164,7 @@ func (s *source) ownerBusy(asked map[string]request) bool {
 
 func (s *source) answer(ctx context.Context, p *plan) bool {
 	body, _ := json.Marshal(p)
-	return s.send(ctx, []record{{Topic: controlTopic, Key: []byte(p.Request), Value: body}})
+	return s.send(ctx, &kgo.Record{Topic: controlTopic, Key: []byte(p.Request), Value: body})
 }
 
 func (s *source) handle(ctx context.Context, q request) error {
@@ -240,7 +174,7 @@ func (s *source) handle(ctx context.Context, q request) error {
 		p, err := s.plan(ctx, q)
 		if err != nil {
 			slog.Error("cannot start this migration", "err", err)
-			p = &plan{Request: q.ID, Error: "The Postgres side reported a problem. The forwarder log on pgair-vm has the reason."}
+			p = &plan{Request: q.ID, Error: "The Postgres side reported a problem. The log of the Postgres CDC app has the reason."}
 		}
 		if s.answer(ctx, p) {
 			s.planned = q.ID
@@ -256,12 +190,18 @@ func (s *source) handle(ctx context.Context, q request) error {
 		slog.Info("reading from Postgres", "bookings", q.Size, "slices", len(s.slices))
 		return s.signal(ctx)
 	case q.State == "running" && q.ID == s.started && len(s.slices) > 0:
-		s.mu.Lock()
-		done, quiet := true, time.Since(s.signalAt)
-		for t, n := range s.slices[0].Rows {
-			done = done && s.seen[t] >= n
+		now, err := s.counts(ctx)
+		if err != nil {
+			return err
 		}
-		s.mu.Unlock()
+		done, sum := true, int64(0)
+		for t, n := range s.slices[0].Rows {
+			got := now[t] - s.base[t]
+			done, sum = done && got >= n, sum+got
+		}
+		if sum != s.seen {
+			s.seen, s.signalAt, s.resent = sum, time.Now(), 0
+		}
 		if done {
 			if s.slices = s.slices[1:]; len(s.slices) == 0 {
 				slog.Info("everything has been read")
@@ -269,7 +209,12 @@ func (s *source) handle(ctx context.Context, q request) error {
 			}
 			return s.signal(ctx)
 		}
-		if quiet > resendAfter { // Debezium ignores signals while it starts up
+		if time.Since(s.signalAt) > resendAfter { // it was restarted, or it missed the signal
+			if s.resent++; s.resent > 1 {
+				s.resent = 0
+				s.dbz.restart("it does not react to signals")
+				return s.dbz.wait(ctx, 90*time.Second)
+			}
 			slog.Warn("no events from Debezium, signalling again")
 			return s.signal(ctx)
 		}
@@ -280,7 +225,7 @@ func (s *source) handle(ctx context.Context, q request) error {
 func (s *source) plan(ctx context.Context, q request) (*plan, error) {
 	ctx, cancel := context.WithTimeout(ctx, 80*time.Second)
 	defer cancel()
-	if err := s.healthy(ctx); err != nil {
+	if err := s.dbz.wait(ctx, 60*time.Second); err != nil {
 		return nil, err
 	}
 	db, err := pgx.Connect(ctx, s.dsn)
@@ -345,7 +290,6 @@ func (s *source) plan(ctx context.Context, q request) (*plan, error) {
 		return nil, err
 	}
 	s.slices = slices
-	s.cutoff.Store(time.Now().UnixMilli())
 	slog.Info("counted the source", "rows", p.Rows)
 	return p, nil
 }
@@ -364,85 +308,21 @@ func (s *source) signal(ctx context.Context) error {
 	}
 	body, _ := json.Marshal(map[string]any{"id": s.started, "type": "execute-snapshot", "data": map[string]any{
 		"type": "blocking", "data-collections": names, "additional-conditions": conds}})
-	s.mu.Lock()
-	s.seen, s.signalAt = map[string]int64{}, time.Now()
-	s.mu.Unlock()
-	// Debezium only accepts signals whose key is its topic prefix.
-	return s.kafka.ProduceSync(ctx, &kgo.Record{Topic: signalTopic, Key: []byte("pgair"), Value: body}).FirstErr()
-}
-
-// healthy makes sure the connector runs. If it does not, it is reset: stopped,
-// its stored position dropped, and resumed. Debezium refuses to start again
-// otherwise if it was interrupted while reading, for example by a reboot. No
-// change is lost, because the replication slot in Postgres keeps the position.
-func (s *source) healthy(ctx context.Context) error {
-	running := func() bool {
-		var st struct {
-			Connector struct{ State string }
-			Tasks     []struct{ State string }
-		}
-		if err := s.rest(ctx, http.MethodGet, "/status", nil, &st); err != nil || len(st.Tasks) == 0 {
-			return false
-		}
-		for _, t := range st.Tasks {
-			if t.State != "RUNNING" {
-				return false
-			}
-		}
-		return st.Connector.State == "RUNNING"
-	}
-	wait := func(tries int, f func() bool) bool {
-		for ; tries > 0 && ctx.Err() == nil; tries-- {
-			if f() {
-				return true
-			}
-			select {
-			case <-ctx.Done():
-			case <-time.After(time.Second):
-			}
-		}
-		return false
-	}
-	if wait(5, running) {
-		return nil
-	}
-	slog.Info("resetting the Debezium connector")
-	do := func(method, path string) func() bool {
-		return func() bool { return s.rest(ctx, method, path, nil, nil) == nil }
-	}
-	ok := wait(10, do(http.MethodPut, "/stop")) && wait(30, do(http.MethodDelete, "/offsets"))
-	// Resume even if a step failed, so that the connector is never left stopped.
-	resumed := wait(10, do(http.MethodPut, "/resume"))
-	if !ok || !resumed || !wait(30, running) {
-		return errors.New("the Debezium connector is not running")
-	}
-	return nil
-}
-
-func (s *source) get(ctx context.Context, url string, out any) error {
-	return s.call(ctx, http.MethodGet, url, nil, out)
-}
-
-func (s *source) rest(ctx context.Context, method, path string, in, out any) error {
-	if err := s.call(ctx, method, s.connect+path, in, out); err != nil {
-		return fmt.Errorf("kafka connect: %w", err)
-	}
-	return nil
-}
-
-func (s *source) call(ctx context.Context, method, url string, in, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	var body io.Reader
-	if in != nil {
-		b, _ := json.Marshal(in)
-		body = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, url, body)
+	now, err := s.counts(ctx)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	s.base, s.seen, s.signalAt = now, 0, time.Now()
+	return s.dbz.signal(body)
+}
+
+func (s *source) get(ctx context.Context, url string, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
 	resp, err := s.hc.Do(req)
 	if err != nil {
 		return err
@@ -450,9 +330,6 @@ func (s *source) call(ctx context.Context, method, url string, in, out any) erro
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	if out == nil {
-		return nil
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out)
 }

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 // Two dashboards share the source: only one may migrate at a time.
@@ -31,10 +33,10 @@ func TestTwoDashboards(t *testing.T) {
 		}
 		return nil
 	}
-	s.send = func(_ context.Context, r []record) bool {
+	s.send = func(_ context.Context, r *kgo.Record) bool {
 		var p plan
-		json.Unmarshal(r[0].Value, &p)
-		if p.Error == "" || r[0].Topic != controlTopic {
+		json.Unmarshal(r.Value, &p)
+		if p.Error == "" || r.Topic != controlTopic {
 			t.Error("a refusal needs a reason and the control topic")
 		}
 		refused = append(refused, p.Request)
@@ -74,12 +76,4 @@ func TestTwoDashboards(t *testing.T) {
 	s.owner = ""
 	step("one down does not block the other", "down", "b6 preparing", "b6 preparing", "")
 
-	s.cutoff.Store(time.Now().UnixMilli())
-	old, read, change := time.Now().Add(-time.Hour), []byte(`{"payload":{"op":"r"}}`), []byte(`{"payload":{"op":"u"}}`)
-	if !s.stale(old, read) || s.stale(old, change) || s.stale(time.Now().Add(time.Hour), read) {
-		t.Error("with two dashboards only old snapshot reads are stale")
-	}
-	if s.dashboards = s.dashboards[:1]; !s.stale(old, change) {
-		t.Error("with one dashboard every old event is stale")
-	}
 }

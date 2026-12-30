@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 // The dashboard's "What changes for the application" section asks the same
@@ -73,11 +74,14 @@ LIMIT 5`, nil
 }
 
 // compare answers a question once. It stays silent only if there is nothing to answer.
-func (s *source) compare(ctx context.Context, q *ask, busy bool) {
-	if q == nil || q.ID == "" || q.ID == s.asked {
+func (s *source) compare(ctx context.Context, from string, q *ask, busy bool) {
+	if q == nil || q.ID == "" || q.ID == s.asked[from] {
 		return
 	}
-	s.asked = q.ID
+	if s.asked == nil {
+		s.asked = map[string]string{}
+	}
+	s.asked[from] = q.ID
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	out := &answer{Ask: q.ID, Error: "Postgres is being read for a migration. Ask again when that is finished."}
@@ -85,11 +89,11 @@ func (s *source) compare(ctx context.Context, q *ask, busy bool) {
 		var err error
 		if out, err = s.query(ctx, *q); err != nil {
 			slog.Warn("cannot answer a question", "err", err)
-			out = &answer{Ask: q.ID, Error: "Postgres could not answer. The forwarder log on pgair-vm has the reason."}
+			out = &answer{Ask: q.ID, Error: "Postgres could not answer. The log of the Postgres CDC app has the reason."}
 		}
 	}
 	body, _ := json.Marshal(out)
-	s.send(ctx, []record{{Topic: controlTopic, Key: []byte(q.ID), Value: body}})
+	s.send(ctx, &kgo.Record{Topic: controlTopic, Key: []byte(q.ID), Value: body})
 }
 
 // query leaves no trace: the indexes are created in a transaction that is rolled back.
@@ -134,8 +138,9 @@ func (s *source) query(ctx context.Context, q ask) (*answer, error) {
 	if out.AsIs, err = explain(ctx, tx, sql); err != nil {
 		return nil, err
 	}
-	for _, on := range indexes {
-		if _, err := tx.Exec(ctx, "CREATE INDEX ON "+on); err != nil {
+	if len(indexes) > 0 {
+		// The login may only read. This function, made by setup-postgres.sh, is its one way to add the indexes.
+		if _, err := tx.Exec(ctx, "SELECT demo_indexes()"); err != nil {
 			slog.Warn("no comparison with indexes", "err", err)
 			return out, nil
 		}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 // Needs a throwaway Postgres in TEST_PG_DSN; it creates the schema there.
@@ -30,22 +31,23 @@ func TestCompare(t *testing.T) {
 		INSERT INTO booking SELECT i, i+0.5 FROM generate_series(1,20000) i;
 		INSERT INTO flight SELECT i, i::text, (ARRAY['JFK','LAX','ORD'])[i%3+1], 'SFO', '2024-07-14 13:30+00' FROM generate_series(1,5000) i;
 		INSERT INTO booking_leg SELECT i, (i+1)/2, i%5000+1, 2-i%2 FROM generate_series(1,40000) i;
-		INSERT INTO passenger SELECT i, (i+2)/3 FROM generate_series(1,60000) i; ANALYZE`); err != nil {
+		INSERT INTO passenger SELECT i, (i+2)/3 FROM generate_series(1,60000) i; ANALYZE;
+		CREATE FUNCTION demo_indexes() RETURNS void LANGUAGE sql AS 'CREATE INDEX ON postgres_air.booking_leg (booking_id); CREATE INDEX ON postgres_air.passenger (booking_id); CREATE INDEX ON postgres_air.booking_leg (flight_id)'`); err != nil {
 		t.Fatal(err)
 	}
 	var got []answer
-	s := &source{dsn: dsn, send: func(_ context.Context, r []record) bool {
+	s := &source{dsn: dsn, send: func(_ context.Context, r *kgo.Record) bool {
 		var a answer
-		json.Unmarshal(r[0].Value, &a)
+		json.Unmarshal(r.Value, &a)
 		got = append(got, a)
 		return true
 	}}
-	s.compare(ctx, nil, false)
+	s.compare(ctx, "d", nil, false)
 	for i, q := range []ask{{"a", 1, 7, 0}, {"a", 1, 7, 0}, {"b", 2, 14, 100}, {"c", 3, 0, 0}, {"d", 9, 0, 0}} {
-		s.compare(ctx, &q, false)
+		s.compare(ctx, "d", &q, false)
 		_ = i
 	}
-	s.compare(ctx, &ask{ID: "e", Question: 1}, true)
+	s.compare(ctx, "d", &ask{ID: "e", Question: 1}, true)
 	if len(got) != 5 {
 		t.Fatalf("%d answers", len(got))
 	}

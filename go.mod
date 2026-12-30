@@ -1,4 +1,4 @@
-module pgair-bridge
+module postgres-cdc
 
 go 1.26.0
 
