@@ -62,8 +62,8 @@ type slice struct {
 }
 
 const (
-	bookingsPerSlice = 5000
-	flightsPerSlice  = 50000
+	bookingsPerSlice = 20000
+	flightsPerSlice  = 200000
 	resendAfter      = 20 * time.Second
 )
 
@@ -88,6 +88,8 @@ const (
 	signalTopic  = "pgair.signals"
 	controlTopic = "pgair.control"
 	schema       = "postgres_air."
+
+	jsonConverter = "org.apache.kafka.connect.json.JsonConverter"
 )
 
 type request struct {
@@ -146,6 +148,9 @@ func (s *source) setup(ctx context.Context) error {
 	for k, v := range map[string]string{
 		"signal.enabled.channels": "source,kafka", "signal.kafka.topic": signalTopic,
 		"signal.kafka.bootstrap.servers": s.brokers, "signal.poll.interval.ms": "1000", "snapshot.mode": "no_data",
+		// Without this, every event carries a full description of its table, several times the size of the row.
+		"key.converter": jsonConverter, "key.converter.schemas.enable": "false",
+		"value.converter": jsonConverter, "value.converter.schemas.enable": "false",
 	} {
 		if cfg[k] != v {
 			cfg[k], changed = v, true
