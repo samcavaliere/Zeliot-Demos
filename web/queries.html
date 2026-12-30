@@ -1,0 +1,29 @@
+<section class="md" id="queries" aria-label="What changes for the application"><style>
+.qx pre{white-space:pre-wrap;overflow-wrap:anywhere}.qx td{white-space:nowrap}.qx .bar{margin:14px 0 0}.qx-c{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:6px}.qx-c h3{margin-bottom:8px}.qx-t{display:flex;flex-wrap:wrap;gap:6px 26px;margin:12px 0 0}.qx-t b{display:block;font-size:26px;line-height:1.25;font-variant-numeric:tabular-nums}.qx-t small{color:var(--muted);font-size:13px}
+.qx table{border-collapse:collapse;margin:6px 0 0;width:100%}.qx th,.qx td{text-align:left;padding:6px 12px 6px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}.qx th{color:var(--muted);font-weight:600;font-size:13px}.qx-s{overflow-x:auto}@media(max-width:860px){.qx-c{grid-template-columns:minmax(0,1fr)}}
+</style><div class="qx">
+<h2>What changes for the application</h2>
+<p class="sub">Moving the data is half the work. The application's queries change too. These examples ask the same question on both databases.</p>
+<div class="bar"><label>Question<select id="qx-q"><option value="1">Show one booking with its flights</option><option value="2">Who is affected if a flight is cancelled?</option><option value="3">Which airports have the most departures?</option></select></label>
+<label id="qx-bl">Booking number<input id="qx-b" inputmode="numeric" pattern="[0-9]*" maxlength="12" size="14" placeholder="Pick one for me"></label>
+<button class="go" id="qx-go">Ask both databases</button></div>
+<p class="foot" id="qx-why"></p><p id="qx-m" role="status" style="margin:12px 0 0"></p>
+<div id="qx-o" hidden><h3 id="qx-same"></h3><div class="qx-s"><table><thead><tr id="qx-h"></tr></thead><tbody id="qx-r"></tbody></table></div>
+<div class="qx-c"><div><h3>Postgres</h3><pre id="qx-sql" tabindex="0" aria-label="SQL query"></pre><div class="qx-t" id="qx-pt"></div></div>
+<div><h3>{{TARGET}}</h3><pre id="qx-mql" tabindex="0" aria-label="MongoDB query"></pre><div class="qx-t" id="qx-mt"></div></div></div>
+<p class="foot" id="qx-foot"></p></div></div>
+<script>(()=>{const $=i=>document.getElementById('qx-'+i),el=(t,s)=>{const e=document.createElement(t);e.textContent=s;return e},num=n=>Math.round(n).toLocaleString('en-US');
+const why={1:'Four tables have to be joined in Postgres. In MongoDB the booking is one document, read by its key.',2:'Postgres goes through two tables to find the bookings. In MongoDB an index on the flights inside each booking finds them.',3:'A report over every booking. Relational databases are good at this, and the SQL is just as short. A report like this can stay in SQL.'};
+const ms=n=>n<1?'under 1 ms':num(n)+' ms',tile=(p,t,what)=>{const d=el('div','');d.append(el('b',t?ms(t.ms):'–'),el('small',what+(t?', '+num(t.rows)+(p==='mt'?' document':' row')+(t.rows===1?'':'s')+' read':'')));$(p).append(d)};
+const pick=()=>{$('why').textContent=why[$('q').value];$('bl').hidden=$('q').value==='3'};$('q').onchange=()=>{pick();$('o').hidden=true;$('m').textContent=''};pick();
+$('go').onclick=async()=>{const b=$('b').value.trim();if($('q').value!=='3'&&!/^\d*$/.test(b)){$('m').textContent='A booking number has digits only.';return}
+$('go').disabled=true;$('o').hidden=true;$('m').textContent='Asking both databases. Postgres answers through the pipeline, so this takes a few seconds.';
+try{const r=await fetch('api/compare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:+$('q').value,booking:$('q').value==='3'?0:+b})}),j=await r.json();if(!r.ok)throw Error(j.error);
+$('m').textContent='';if(j.booking)$('b').value=j.booking;const s=j.sql;
+$('h').replaceChildren(...j.columns.map(c=>el('th',c)));$('r').replaceChildren(...j.result.map(x=>{const t=el('tr','');t.append(...x.map(v=>el('td',v)));return t}));
+$('same').textContent=s.error?'Answer from MongoDB':j.same?'Both databases gave this answer':'The answers differ. This is the one from MongoDB.';
+$('sql').textContent=s.error||s.sql;$('mql').textContent=j.query;$('pt').replaceChildren();$('mt').replaceChildren();
+if(!s.error){tile('pt',s.asIs,'As the database is today');if(s.indexed)tile('pt',s.indexed,'With the '+s.indexes.length+' missing indexes')}
+tile('mt',j.mongo,['Read by its key','Uses an index the migration created','Reads every booking'][j.question-1]);
+$('foot').textContent='Time is measured inside each database, without the network, on a repeated run so the data is already in memory. The two run on different servers, so compare the size of the numbers, not the exact values.'+(s.indexes?' The missing indexes are '+s.indexes.join(' and ')+'. They are created only for this measurement and removed again.':'')+(j.sample?' This was a sample run, so {{TARGET}} holds far fewer rows than Postgres. Compare the times only after a full migration.':'');
+$('o').hidden=false}catch(x){$('m').textContent=x.message||'No answer.'}$('go').disabled=false}})()</script></section>

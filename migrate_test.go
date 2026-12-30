@@ -129,24 +129,31 @@ func (r *replica) waitFor(t *testing.T, what string, ok func(migrationView) bool
 // vm stands in for the forwarder and Debezium: it answers requests and, once a
 // run has started, sends the rows of n bookings with fresh log positions.
 type vm struct {
-	r     *replica
-	cl    *kgo.Client
-	n     int
-	lsn   int
-	drop  int    // passengers to lose on the way
-	fault string // answer with this error
+	r      *replica
+	cl     *kgo.Client
+	n      int
+	lsn    int
+	drop   int        // passengers to lose on the way
+	fault  string     // answer with this error
+	answer [][]string // to any question
 }
 
 func (v *vm) run(ctx context.Context) {
-	planned, started := "", ""
+	planned, started, asked := "", "", ""
 	for ; ctx.Err() == nil; time.Sleep(50 * time.Millisecond) {
 		w := httptest.NewRecorder()
 		v.r.h.ServeHTTP(w, httptest.NewRequest("GET", "/api/request", nil))
 		var q struct {
 			Request, State string
 			Size           int
+			Ask            *ask
 		}
 		json.Unmarshal(w.Body.Bytes(), &q)
+		if q.Ask != nil && q.Ask.ID != asked {
+			asked = q.Ask.ID
+			b, _ := json.Marshal(sqlAnswer{Ask: asked, SQL: "SELECT", Result: v.answer, AsIs: &timing{Ms: 2, Rows: 9}})
+			v.cl.ProduceSync(ctx, &kgo.Record{Topic: controlTopic, Value: b})
+		}
 		n, flights := v.n, 2*v.n
 		if q.Size > 0 {
 			n, flights = q.Size, q.Size

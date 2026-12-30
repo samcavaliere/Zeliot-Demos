@@ -10,7 +10,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
 main{max-width:1080px;margin:0 auto;padding:28px 20px 60px;display:grid;gap:18px}
 h1{font-size:26px;line-height:1.2;margin:0}h2{font-size:20px;margin:0 0 4px}h3{font-size:15px;margin:18px 0 4px}
-.sub{color:var(--muted);margin:4px 0 0}section.card,section#migration,section.cx{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 22px;min-width:0}
+.sub{color:var(--muted);margin:4px 0 0}section.card,section#migration,section#queries,section.cx{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 22px;min-width:0}
 .bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
 select,input,button{font:inherit;padding:9px 12px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
 button{cursor:pointer}button.go{background:#1f6fcb;border-color:#1f6fcb;color:#fff;font-weight:600;padding:9px 26px}button:disabled{opacity:.5;cursor:default}
@@ -37,7 +37,7 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);co
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.pipe.on i{animation:none;transform:translateX(40%)}.pipe i:nth-child(n+2){display:none}.track i{transition:none}}
 </style></head><body><main>
 <header><h1>Postgres to MongoDB migration</h1><p class="sub">Four relational tables become two document collections, transformed in Zeliot Condense.</p></header>
-<nav aria-label="Steps"><a href="#complexity">1. Analysis</a><a href="#model">2. Document model</a><a href="#migration">3. Migration</a><a href="#status">4. Condense status</a></nav>
+<nav aria-label="Steps"><a href="#complexity">1. Analysis</a><a href="#model">2. Document model</a><a href="#migration">3. Migration</a><a href="#queries">4. Application</a><a href="#status">5. Condense status</a></nav>
 <!--COMPLEXITY-->
 <!--MODEL-->
 <section id="migration" aria-label="Migration">
@@ -53,6 +53,7 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);co
 <div id="plotbox" hidden><h3>Source rows migrated per second</h3><div id="plot"><span id="max"></span><svg viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Rows migrated per second since this page was opened"><path id="line" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/><line id="cross" y1="0" y2="120" stroke="var(--muted)" vector-effect="non-scaling-stroke" hidden/></svg><span id="tip" hidden></span></div></div>
 <p class="foot" id="foot"></p>
 </section>
+<!--QUERIES-->
 <!--STATUS-->
 </main>
 <dialog id="ask"><form method="dialog"><h2>Wipe and migrate again?</h2><p id="what"></p>
