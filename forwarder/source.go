@@ -46,6 +46,7 @@ type source struct {
 
 	planned string  // last request answered
 	started string  // last request whose reading has begun
+	asked   string  // last question answered
 	slices  []slice // what is left to read; the first one is being read
 
 	mu       sync.Mutex
@@ -96,6 +97,7 @@ type request struct {
 	ID    string `json:"request"`
 	State string `json:"state"`
 	Size  int64  `json:"size"`
+	Ask   *ask   `json:"ask,omitempty"` // a question for the application section
 }
 
 type plan struct {
@@ -202,6 +204,9 @@ func (s *source) poll(ctx context.Context) error {
 				s.refused = q.ID
 			}
 		}
+	}
+	for _, d := range s.dashboards {
+		s.compare(ctx, asked[d].Ask, s.ownerBusy(asked))
 	}
 	return errors.Join(errs...)
 }
