@@ -4,7 +4,7 @@
 .cx-t{display:flex;flex-wrap:wrap;gap:28px;margin:14px 0}.cx-t b{display:block;font-size:26px;line-height:1.2}
 .cx-w{overflow-x:auto}.cx table{border-collapse:collapse;width:100%}.cx td,.cx th{text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1px solid var(--line,#d9dee5)}
 .cx th{font-size:13px;color:var(--muted,#5b6675);font-weight:600}.cx .cx-n{text-align:right;font-variant-numeric:tabular-nums}
-.cx .cx-s{font-size:16px}.cx-f{display:grid;grid-template-columns:1fr auto 1fr;gap:18px;align-items:center;margin:18px 0}.cx-f h3{margin:0 0 8px}.cx-c{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.cx-c div{border:1px solid var(--line,#d9dee5);border-radius:8px;padding:9px 11px}.cx-c b,.cx-c small{display:block}.cx-a{font-size:26px;color:var(--accent,#2563a8)}@media(max-width:760px){.cx-f{grid-template-columns:1fr}.cx-a{transform:rotate(90deg);justify-self:center}}
+.cx summary{cursor:pointer;color:var(--accent,#2563a8);margin-top:16px;font-weight:600}.cx .cx-s{font-size:16px}.cx-f{display:grid;grid-template-columns:1fr auto 1fr;gap:18px;align-items:center;margin:18px 0}.cx-f h3{margin:0 0 8px}.cx-c{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.cx-c div{border:1px solid var(--line,#d9dee5);border-radius:8px;padding:9px 11px}.cx-c b,.cx-c small{display:block}.cx-a{font-size:26px;color:var(--accent,#2563a8)}@media(max-width:760px){.cx-f{grid-template-columns:1fr}.cx-a{transform:rotate(90deg);justify-self:center}}
 .cx-r{white-space:nowrap}.cx-r i{display:inline-block;width:9px;height:9px;margin-right:2px;border:1px solid var(--accent,#2563a8);border-radius:2px}.cx-r i.on{background:var(--accent,#2563a8)}
 </style><div id="cx-body">Loading…</div><script>
 (async()=>{const B=document.getElementById('cx-body');
@@ -13,12 +13,12 @@ const table=(h,rows)=>{const t=e('table');if(h)t.append(e('tr',h.map(x=>e('th',x
 const rate=r=>{const k={Low:1,Medium:2,High:3}[r];return e('td',[...[1,2,3].map(i=>e('i','',i<=k?'on':'')),' '+r],'cx-r')};
 try{const r=await fetch('/api/complexity');if(!r.ok)throw 0;const d=await r.json();
 const out=[e('h2',d.title),e('p',d.story||d.scope,'cx-s'),e('div',d.tiles.map(t=>e('div',[e('b',t[1]),e('small',t[0])])),'cx-t')];
-const cards=(h,l)=>e('div',[e('h3',h),e('div',l.map(c=>e('div',[e('b',c[0]),e('small',c[1])])),'cx-c')]);
-if(d.before){const a=e('span','→','cx-a');a.setAttribute('aria-hidden','true');out.push(e('div',[cards('In Postgres',d.before),a,cards('In MongoDB',d.after)],'cx-f'))}
 if(d.shape)out.push(e('h3','Shape of the migrated data'),table(null,d.shape));
 out.push(e('h3','Migrated tables'),table(['Table','Rows','Complexity','Why','What the transform does'],d.tables.map(t=>[t.name,e('td',t.rows.toLocaleString('en-US'),'cx-n'),rate(t.rating),t.why,t.did])),
-e('p',d.method,'cx-m'),e('h3','What made it hard, and how it was handled'),table(null,d.challenges));
-if(d.schema.length)out.push(e('h3','Whole source schema'),table(null,d.schema));
+e('p',d.method,'cx-m'));
+const more=e('details',[e('summary','What made it hard, how it was handled, and the whole source schema'),e('h3','What made it hard, and how it was handled'),table(null,d.challenges)]);
+if(d.schema.length)more.append(e('h3','Whole source schema'),table(null,d.schema));
+out.push(more);
 out.push(e('p',(d.story?d.scope+' ':'')+(d.source||''),'cx-m'));
 B.replaceChildren(...out)}catch(_){B.textContent='The complexity report could not be loaded.'}})();
 </script></section>

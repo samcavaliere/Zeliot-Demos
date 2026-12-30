@@ -1,0 +1,56 @@
+<section class="cx md" id="model"><style>
+.md pre{margin:0;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto}.md pre i{color:var(--muted);font-style:normal}.md pre b{color:var(--accent);font-weight:600}
+.md-d{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:18px;align-items:start}.md-d h3{margin-top:14px}.md code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace}@media(max-width:860px){.md-d{grid-template-columns:minmax(0,1fr)}}
+</style>
+<h2>Target document model</h2>
+<p class="cx-s">Designed from the analysis above and approved before any data moved. Four tables become two collections, shaped by how an application reads the data.</p>
+<div class="cx-f"><div><h3>In Postgres</h3><div class="cx-c"><div><b>booking</b><small>Root of the booking</small></div><div><b>booking_leg</b><small>Links bookings to flights</small></div><div><b>passenger</b><small>Belongs to one booking</small></div><div><b>flight</b><small>Shared by many bookings</small></div></div></div>
+<span class="cx-a" aria-hidden="true">→</span>
+<div><h3>In MongoDB</h3><div class="cx-c"><div><b>bookings</b><small>booking, with its legs and passengers embedded and a summary of each flight</small></div><div><b>flights</b><small>Full flight record, stored once</small></div></div></div></div>
+<div class="md-d"><div><h3>One document in <code>bookings</code></h3>
+<pre tabindex="0" aria-label="Example bookings document">{
+  <b>_id</b>: 1203,                      <i>// booking</i>
+  <b>bookingRef</b>: "K7QX2M",
+  <b>accountId</b>: 88121,
+  <b>contact</b>: { email: "a.example@example.com", phone: "5550100" },
+  <b>price</b>: Decimal128("412.50"),
+  <b>updatedAt</b>: ISODate("2024-07-01T08:00:00Z"),
+  <b>legs</b>: [{                        <i>// booking_leg, embedded</i>
+    legId: 5501, legNum: 1, isReturning: false,
+    flight: {                     <i>// flight, short summary</i>
+      flightId: 779, flightNo: "1042",
+      from: "JFK", to: "LAX",
+      schedDep: ISODate("2024-07-14T13:30:00Z")
+    }
+  }],
+  <b>passengers</b>: [{                  <i>// passenger, embedded</i>
+    passengerId: 9001, no: 1, age: 41,
+    firstName: "ALEX", lastName: "EXAMPLE"
+  }],
+  <b>legCount</b>: 1, <b>paxCount</b>: 1,       <i>// computed</i>
+  <b>origin</b>: "JFK", <b>destination</b>: "LAX"
+}</pre></div>
+<div><h3>One document in <code>flights</code></h3>
+<pre tabindex="0" aria-label="Example flights document">{
+  <b>_id</b>: 779,             <i>// flight</i>
+  <b>flightNo</b>: "1042",
+  <b>from</b>: "JFK", <b>to</b>: "LAX",
+  <b>schedDep</b>: ISODate("2024-07-14T13:30:00Z"),
+  <b>schedArr</b>: ISODate("2024-07-14T19:45:00Z"),
+  <b>status</b>: "On schedule",
+  <b>aircraft</b>: "773"
+}</pre><p class="cx-m">The values are made up. Each stored row also keeps its position in the Postgres log, which protects against repeated or late changes.</p></div></div>
+<h3>Why it looks this way</h3>
+<div class="cx-w"><table><tr><th>Decision</th><th>Reason</th><th>Pattern</th></tr>
+<tr><td>Legs and passengers are embedded in the booking</td><td>They belong to one booking, are read with it, and stay few: at most 6 legs and 5 passengers in this data.</td><td>Embedding</td></tr>
+<tr><td>Flights keep their own collection</td><td>Many bookings share a flight, and its status changes. One copy means one update.</td><td>Reference</td></tr>
+<tr><td>Each leg carries a short flight summary</td><td>A booking can be shown without a second lookup. Only fields that rarely change are copied; status is not.</td><td>Extended reference</td></tr>
+<tr><td>Counts, origin and destination are stored</td><td>They would otherwise need a join on every read.</td><td>Computed</td></tr>
+<tr><td>The Postgres keys become <code>_id</code></td><td>Every change finds its document directly, and repeats cannot create duplicates.</td><td>Natural key</td></tr></table></div>
+<h3>Indexes, one for each way the data is read</h3>
+<div class="cx-w"><table><tr><th>Question</th><th>Collection</th><th>Index</th></tr>
+<tr><td>Find a booking by its reference</td><td>bookings</td><td><code>bookingRef</code>, unique</td></tr>
+<tr><td>A customer's bookings, newest first</td><td>bookings</td><td><code>accountId, updatedAt</code></td></tr>
+<tr><td>Bookings affected by a flight</td><td>bookings</td><td><code>legs.flight.flightId</code></td></tr>
+<tr><td>Departures from an airport</td><td>flights</td><td><code>from, schedDep</code></td></tr></table></div>
+</section>

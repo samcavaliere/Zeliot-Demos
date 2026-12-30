@@ -30,6 +30,7 @@ type config struct {
 	group, prefix, dlq, uri, dbName string
 	password, port, bridgeURL       string
 	target                          string // what the page calls the target database
+	full                            bool   // offers the full migration
 }
 
 func loadConfig() (config, error) {
@@ -46,6 +47,7 @@ func loadConfig() (config, error) {
 		dlq: env("DLQ_TOPIC", "pgair.dlq"), uri: env("MONGO_URI", ""), dbName: env("MONGO_DB", "pgair"),
 		password: os.Getenv("DASHBOARD_PASSWORD"), port: env("PORT", "8080"), bridgeURL: env("BRIDGE_URL", ""),
 		target: env("TARGET_NAME", "MongoDB Atlas"),
+		full:   env("FULL_MIGRATION", "off") == "on",
 	}
 	if b := env("KAFKA_BROKERS", ""); b != "" {
 		c.brokers = strings.Split(b, ",")
