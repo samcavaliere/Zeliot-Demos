@@ -49,6 +49,7 @@ type control struct {
 	UpdatedAt  time.Time        `bson:"updatedAt"`
 	Verdict    *verdict         `bson:"verdict"`
 	Error      string           `bson:"error"`
+	Ask        *ask             `bson:"ask"` // last question for Postgres, see compare.go
 }
 
 func (c *control) busy() bool {
@@ -107,6 +108,7 @@ type migrator struct {
 	seen                  int64 // rows at the last check, and when they last changed
 	seenAt                time.Time
 	past                  history
+	asking                comparer
 }
 
 func newMigrator(c config, db *mongo.Database, kc *kgo.Client) *migrator {
@@ -114,7 +116,7 @@ func newMigrator(c config, db *mongo.Database, kc *kgo.Client) *migrator {
 	return &migrator{cfg: c, db: db, ctl: db.Collection("migration_control"), pods: db.Collection("migration_pods"),
 		plans: db.Collection("migration_plans"), adm: kadm.NewClient(kc), pod: host + "-" + rand.Text()[:6],
 		stopped: true, onRun: func(string, time.Time) {}, pollEvery: time.Second, watchEvery: 2 * time.Second,
-		planWait: 90 * time.Second, stall: 3 * time.Minute}
+		planWait: 90 * time.Second, stall: 3 * time.Minute, asking: comparer{wait: 25 * time.Second}}
 }
 
 func (g *migrator) read(ctx context.Context) (*control, error) {

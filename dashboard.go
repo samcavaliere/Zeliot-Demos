@@ -27,6 +27,9 @@ var complexityHTML []byte
 //go:embed web/model.html
 var modelHTML []byte
 
+//go:embed web/queries.html
+var queriesHTML []byte
+
 //go:embed web/complexity.json
 var complexityJSON []byte
 
@@ -157,6 +160,7 @@ func (g *migrator) routes(status http.Handler) http.Handler {
 	page := bytes.Replace(pageHTML, []byte("<!--STATUS-->"), statusHTML, 1)
 	page = bytes.Replace(page, []byte("<!--COMPLEXITY-->"), bytes.Replace(complexityHTML, []byte("'/api/"), []byte("'api/"), 1), 1)
 	page = bytes.Replace(page, []byte("<!--MODEL-->"), modelHTML, 1)
+	page = bytes.Replace(page, []byte("<!--QUERIES-->"), queriesHTML, 1)
 	page = bytes.ReplaceAll(page, []byte("{{TARGET}}"), []byte(html.EscapeString(g.cfg.target)))
 	static := func(kind string, body []byte) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
@@ -177,6 +181,7 @@ func (g *migrator) routes(status http.Handler) http.Handler {
 	})
 	mux.HandleFunc("GET /api/request", g.serveRequest)
 	mux.HandleFunc("POST /api/migrate", g.serveMigrate)
+	mux.HandleFunc("POST /api/compare", g.serveCompare)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -227,6 +232,9 @@ func (g *migrator) serveRequest(w http.ResponseWriter, _ *http.Request) {
 		out = m{"request": c.Claim, "state": c.State, "size": c.NextSize}
 	case c.State == stateRunning || c.State == stateDone:
 		out = m{"request": c.Request, "state": c.State, "size": c.Size}
+		if c.State == stateDone && c.Ask != nil && time.Since(c.Ask.At) < askFor {
+			out["ask"] = c.Ask
+		}
 	}
 	say(w, http.StatusOK, out)
 }
