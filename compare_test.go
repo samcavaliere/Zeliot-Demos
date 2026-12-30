@@ -49,6 +49,12 @@ func TestCompare(t *testing.T) {
 	if code != 200 || !c.Same || c.Mongo == nil || c.Mongo.Rows != 1 || c.SQL.AsIs.Rows != 9 || c.Sample != 20 {
 		t.Fatal(code, s)
 	}
+	time.Sleep(300 * time.Millisecond)
+	w := httptest.NewRecorder()
+	r.h.ServeHTTP(w, httptest.NewRequest("GET", "/api/request", nil))
+	if strings.Contains(w.Body.String(), `"ask"`) {
+		t.Error("an answered question is still handed out")
+	}
 	at := time.Now()
 	if _, c, _ = post(`{"question":2,"booking":7}`); !c.Same || time.Since(at) > 100*time.Millisecond {
 		t.Error("the second time should come from memory")

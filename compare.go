@@ -293,6 +293,11 @@ func (g *migrator) askPostgres(ctx context.Context, q ask) *sqlAnswer {
 		return fail(err)
 	}
 	defer cl.Close()
+	defer func() { // withdraw it, so that nobody answers it again
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		g.ctl.UpdateOne(ctx, m{"_id": "current", "ask.id": q.ID}, m{"$unset": m{"ask": ""}})
+	}()
 	if _, err := g.ctl.UpdateOne(ctx, m{"_id": "current", "state": stateDone}, m{"$set": m{"ask": q}}); err != nil {
 		return fail(err)
 	}

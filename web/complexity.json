@@ -1,7 +1,7 @@
 {
  "title": "Why this migration is hard",
  "method": "Ratings are our own method, not an industry standard: Low = type conversion only; Medium = the row must be merged into, or copied onto, another document; High = a many-to-many link that needs data from another stream.",
- "scope": "Four tables of the postgres_air sample database are migrated. Bookings were cut to 50,000, with their legs and passengers; all flights were kept.",
+ "scope": "Four tables of the postgres_air sample database are migrated. The full sample is larger: 469,694 of its bookings were loaded here, with their legs and passengers, and all flights.",
  "tiles": [
   [
    "Rows per booking in Postgres, on average",
@@ -13,7 +13,7 @@
   ],
   [
    "Source rows",
-   "1,035,951"
+   "3,890,500"
   ],
   [
    "Relationships in the source schema",
@@ -27,21 +27,21 @@
  "tables": [
   {
    "name": "booking",
-   "rows": 50000,
+   "rows": 469694,
    "rating": "Low",
    "why": "Root record. Exact decimals and time zones need conversion.",
    "did": "Becomes the bookings document."
   },
   {
    "name": "booking_leg",
-   "rows": 158389,
+   "rows": 1381593,
    "rating": "High",
    "why": "Many-to-many link between bookings and flights, and a leg can arrive before its flight.",
    "did": "Embedded in the booking with a flight summary. Legs that arrive early are completed later."
   },
   {
    "name": "passenger",
-   "rows": 144384,
+   "rows": 1356035,
    "rating": "Medium",
    "why": "Belongs inside its booking, which may not have arrived yet. Repeats the booking reference.",
    "did": "Embedded in the booking. The repeated reference is dropped."
@@ -111,15 +111,15 @@
  "shape": [
   [
    "Joining bookings, legs and passengers in one query",
-   "454,524 result rows, to describe 50,000 bookings"
+   "3,965,044 result rows, to describe 469,694 bookings"
   ],
   [
    "Flights shared by more than one booking leg",
-   "25,570 of the 127,244 flights in use"
+   "87,575 of the 175,446 flights in use"
   ],
   [
    "Passengers with no customer account",
-   "94,384 of 144,384"
+   "886,341 of 1,356,035"
   ]
  ],
  "source": "Counted in the source database (PostgreSQL 16.16) on 2026-12-29."
