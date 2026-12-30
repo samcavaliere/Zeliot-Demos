@@ -108,34 +108,6 @@
   ]
  ],
  "story": "In Postgres, an average booking is spread over about 10 rows in 4 tables, linked by keys. In MongoDB it is one document that can be read at once. The rows arrive as separate streams, in any order, and have to be put together on the way.",
- "before": [
-  [
-   "booking",
-   "8 columns, 1 row"
-  ],
-  [
-   "booking_leg",
-   "6 columns, 3.17 rows on average, up to 6"
-  ],
-  [
-   "passenger",
-   "9 columns, 2.89 rows on average, up to 5"
-  ],
-  [
-   "flight",
-   "11 columns, one row for each leg"
-  ]
- ],
- "after": [
-  [
-   "bookings",
-   "One document with its legs, passengers and a summary of each flight"
-  ],
-  [
-   "flights",
-   "One document for each flight, for flight lookups"
-  ]
- ],
  "shape": [
   [
    "Joining bookings, legs and passengers in one query",

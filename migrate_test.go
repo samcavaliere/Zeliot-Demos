@@ -66,7 +66,7 @@ type replica struct {
 }
 
 func startReplica(t *testing.T, k *kfake.Cluster, db *mongo.Database) *replica {
-	c := config{brokers: k.ListenAddrs(), group: "g", prefix: "pgair.postgres_air.", dlq: "pgair.dlq", password: "pw"}
+	c := config{brokers: k.ListenAddrs(), group: "g", prefix: "pgair.postgres_air.", dlq: "pgair.dlq", password: "pw", full: true}
 	opts, _ := c.clientOpts()
 	kc, err := kgo.NewClient(opts...)
 	if err != nil {
@@ -216,6 +216,12 @@ func TestMigrate(t *testing.T) {
 		}
 	}
 
+	w := httptest.NewRecorder()
+	a.h.ServeHTTP(w, httptest.NewRequest("GET", "/api/history", nil))
+	if s := w.Body.String(); !strings.HasPrefix(s, `{"points":[[`) || !strings.Contains(s, `"run":1`) {
+		t.Fatal("history ", s)
+	}
+
 	// Another target's migration reads the tables again; this finished one ignores
 	// that. Live changes still arrive after the run; ones outside the sample do not.
 	time.Sleep(500 * time.Millisecond) // both replicas have seen that the run is done
@@ -286,6 +292,16 @@ func TestMigrateReportsMissingRows(t *testing.T) {
 	r.press(0, "pw")
 	if v := r.waitFor(t, "the end", finished(1)); v.Verdict.Match || v.Verdict.Rows["passenger"] != 47 {
 		t.Fatalf("%+v", v.Verdict)
+	}
+}
+
+func TestFullMigrationOff(t *testing.T) {
+	g := &migrator{cfg: config{password: "pw"}}
+	r := &replica{g: g, h: g.routes(http.NotFoundHandler())}
+	for _, size := range []int{0, maxSample + 1} {
+		if code, s := r.press(size, "pw"); code != 403 || !strings.Contains(s, "turned off") {
+			t.Fatal(size, code, s)
+		}
 	}
 }
 

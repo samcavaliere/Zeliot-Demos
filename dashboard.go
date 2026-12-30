@@ -24,8 +24,14 @@ var statusHTML []byte
 //go:embed web/complexity.html
 var complexityHTML []byte
 
+//go:embed web/model.html
+var modelHTML []byte
+
 //go:embed web/complexity.json
 var complexityJSON []byte
+
+// maxSample is the largest run without FULL_MIGRATION, in bookings.
+const maxSample = 5000
 
 type viewCache struct {
 	sync.Mutex
@@ -55,6 +61,7 @@ type migrationView struct {
 	Error      string      `json:"error"`
 	Locked     bool        `json:"locked"` // no password set, so Migrate is off
 	Busy       bool        `json:"busy"`
+	Full       bool        `json:"full"`
 	Handled    int64       `json:"handled"` // grows with each live change after a run
 }
 
@@ -71,7 +78,7 @@ func (g *migrator) look(ctx context.Context) (*migrationView, error) {
 		return nil, err
 	}
 	v := &migrationView{State: c.State, Run: c.Run, Size: c.Size, Now: time.Now(), StartedAt: c.StartedAt,
-		FinishedAt: c.FinishedAt, Verdict: c.Verdict, Error: c.Error, Locked: g.cfg.password == "", Busy: c.busy()}
+		FinishedAt: c.FinishedAt, Verdict: c.Verdict, Error: c.Error, Locked: g.cfg.password == "", Busy: c.busy(), Full: g.cfg.full}
 	if (c.State == statePreparing || c.State == stateWiping) && !v.Busy && v.Error == "" {
 		v.Error = "The restart was interrupted. Press Migrate again."
 	}
@@ -149,6 +156,7 @@ func (g *migrator) serve(ctx context.Context) (stop func(), err error) {
 func (g *migrator) routes(status http.Handler) http.Handler {
 	page := bytes.Replace(pageHTML, []byte("<!--STATUS-->"), statusHTML, 1)
 	page = bytes.Replace(page, []byte("<!--COMPLEXITY-->"), bytes.Replace(complexityHTML, []byte("'/api/"), []byte("'api/"), 1), 1)
+	page = bytes.Replace(page, []byte("<!--MODEL-->"), modelHTML, 1)
 	page = bytes.ReplaceAll(page, []byte("{{TARGET}}"), []byte(html.EscapeString(g.cfg.target)))
 	static := func(kind string, body []byte) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
@@ -162,6 +170,11 @@ func (g *migrator) routes(status http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/complexity", static("application/json", complexityJSON))
 	mux.Handle("GET /api/status", status)
 	mux.HandleFunc("GET /api/migration", g.serveView)
+	mux.HandleFunc("GET /api/history", func(w http.ResponseWriter, _ *http.Request) {
+		g.past.Lock()
+		defer g.past.Unlock()
+		say(w, http.StatusOK, m{"run": g.past.run, "points": g.past.points})
+	})
 	mux.HandleFunc("GET /api/request", g.serveRequest)
 	mux.HandleFunc("POST /api/migrate", g.serveMigrate)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -231,6 +244,10 @@ func (g *migrator) serveMigrate(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Content-Type") != "application/json" ||
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil || in.Size == nil || *in.Size < 0 {
 		say(w, http.StatusBadRequest, m{"error": "Bad request."})
+		return
+	}
+	if !g.cfg.full && (*in.Size == 0 || *in.Size > maxSample) {
+		say(w, http.StatusForbidden, m{"error": "The full migration is turned off for " + g.cfg.target + "."})
 		return
 	}
 	g.login.Lock() // one attempt at a time, and a second's wait after a wrong one

@@ -55,6 +55,25 @@ func (c *control) busy() bool {
 	return (c.State == statePreparing || c.State == stateWiping) && time.Since(c.UpdatedAt) < staleAfter
 }
 
+// history lets a page that is opened late still draw the whole run. It lives in
+// memory, so after a restart it begins again.
+type history struct {
+	sync.Mutex
+	run    int64
+	points [][2]int64 // unix ms, rows so far
+}
+
+func (h *history) add(run int64, t time.Time, rows int64) {
+	h.Lock()
+	defer h.Unlock()
+	if h.run != run {
+		h.run, h.points = run, nil
+	}
+	if n := len(h.points); n == 0 || t.UnixMilli()-h.points[n-1][0] >= 10_000 && n < 5000 {
+		h.points = append(h.points, [2]int64{t.UnixMilli(), rows})
+	}
+}
+
 // podDoc is what each replica reports every two seconds.
 type podDoc struct {
 	ID       string           `bson:"_id"`
@@ -87,6 +106,7 @@ type migrator struct {
 	planWait, stall       time.Duration
 	seen                  int64 // rows at the last check, and when they last changed
 	seenAt                time.Time
+	past                  history
 }
 
 func newMigrator(c config, db *mongo.Database, kc *kgo.Client) *migrator {
@@ -255,6 +275,7 @@ func (g *migrator) checkDone(ctx context.Context) error {
 		return err
 	}
 	now, sum, all := time.Now(), total(rows), true
+	g.past.add(c.Run, now, sum)
 	for _, t := range tables {
 		all = all && rows[t] >= c.Rows[t]
 	}
