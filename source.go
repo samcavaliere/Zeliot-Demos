@@ -58,7 +58,7 @@ type slice struct {
 }
 
 const (
-	bookingsPerSlice = 20000
+	bookingsPerSlice = 50000
 	flightsPerSlice  = 200000
 	resendAfter      = 20 * time.Second
 )

@@ -23,7 +23,7 @@ program, no Kafka Connect and no bridge.
 - **If the app is removed, drop the slot**, or Postgres keeps its log files forever:
   `SELECT pg_drop_replication_slot('condense_cdc')`
 - Migrate: the app polls `<dashboard>/api/request` every second, answers with row counts on topic `pgair.control`, and
-  once MongoDB is wiped signals Debezium (through a local file) to read the rows, in slices of 20,000 bookings. If
+  once MongoDB is wiped signals Debezium (through a local file) to read the rows, in slices of 50,000 bookings. If
   Debezium stops or does not react, it is started again and the slice is repeated. One migration at a time.
 - The login can only read the four tables and call one function that adds the demo indexes for the query examples.
 
