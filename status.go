@@ -19,7 +19,7 @@ import (
 )
 
 // status watches the Condense apps from the outside: consumer group progress,
-// the dead letter topic and the bridge's /healthz. The apps need no changes.
+// the dead letter topic and the CDC app's /healthz. The apps need no changes.
 
 const (
 	statusEvery  = 10 * time.Second
@@ -360,7 +360,7 @@ func (s *status) readDLQ(ctx context.Context) {
 }
 
 func (s *status) bridge(ctx context.Context) appStatus {
-	a := appStatus{"Postgres CDC Bridge", "down", "Not answering"}
+	a := appStatus{"Postgres CDC", "down", "Not answering"}
 	if s.bridgeURL == "" {
 		a.State, a.Detail = "unknown", "BRIDGE_URL is not set"
 		return a

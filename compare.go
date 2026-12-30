@@ -20,9 +20,9 @@ import (
 )
 
 // "What changes for the application": one question, asked on both databases.
-// MongoDB is asked from here. Postgres can only be reached by the forwarder on
-// the source VM, which finds the question in /api/request, runs its own fixed
-// SQL and answers through the bridge. The page is public, so a visitor can only
+// MongoDB is asked from here. Only the CDC app has access to
+// Postgres: it finds the question in /api/request, runs its own fixed SQL and
+// answers on the control topic. The page is public, so a visitor can only
 // pick a question and give a booking number.
 
 type ask struct {
@@ -266,11 +266,11 @@ func highest(v any, names ...string) (top float64) {
 	return top
 }
 
-// askPostgres puts the question where the forwarder looks and waits for the answer.
+// askPostgres puts the question where the CDC app looks and waits for the answer.
 func (g *migrator) askPostgres(ctx context.Context, q ask) *sqlAnswer {
 	fail := func(err error) *sqlAnswer {
 		slog.Warn("no answer from Postgres", "err", err)
-		return &sqlAnswer{Error: "The Postgres side did not answer. Check the forwarder on pgair-vm."}
+		return &sqlAnswer{Error: "The Postgres side did not answer. Check the Postgres CDC app in Condense."}
 	}
 	ctx, cancel := context.WithTimeout(ctx, g.asking.wait)
 	defer cancel()

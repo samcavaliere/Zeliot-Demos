@@ -15,8 +15,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// controlTopic carries the source side's answers. The bridge accepts it because
-// of its "pgair." prefix.
+// controlTopic carries the source side's answers.
 const controlTopic = "pgair.control"
 
 // plan is the source side's answer to a request: what Postgres holds right now.
@@ -110,7 +109,7 @@ func (g *migrator) waitPlan(ctx context.Context, request string) (*plan, error) 
 			return p, nil
 		}
 	}
-	return nil, preflight{errors.New("The Postgres side did not answer. Check that pgair-vm and the bridge are running.")}
+	return nil, preflight{errors.New("The Postgres side did not answer. Check the Postgres CDC app in Condense.")}
 }
 
 // skipOld makes the group start after everything that is in Kafka now.
