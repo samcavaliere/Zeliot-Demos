@@ -1,19 +1,27 @@
 {
- "title": "Source complexity",
+ "title": "Why this migration is hard",
  "method": "Ratings are our own method, not an industry standard: Low = type conversion only; Medium = the row must be merged into, or copied onto, another document; High = a many-to-many link that needs data from another stream.",
  "scope": "Four tables of the postgres_air sample database are migrated. Bookings were cut to 50,000, with their legs and passengers; all flights were kept.",
  "tiles": [
   [
-   "Tables migrated",
-   "4"
+   "Rows per booking in Postgres, on average",
+   "about 10"
+  ],
+  [
+   "Documents per booking in MongoDB",
+   "1"
   ],
   [
    "Source rows",
    "1,035,951"
   ],
   [
-   "MongoDB collections",
-   "2"
+   "Relationships in the source schema",
+   12
+  ],
+  [
+   "Relationships with no index behind them",
+   "12 of 12"
   ]
  ],
  "tables": [
@@ -66,7 +74,81 @@
   [
    "Totals and routes need joins",
    "Leg and passenger counts, origin and destination are computed on every write."
+  ],
+  [
+   "Key types differ between tables",
+   "Legs and passengers store the booking id as a 32-bit number, but the booking itself uses 64 bits. All ids become 64-bit."
   ]
  ],
- "schema": []
+ "schema": [
+  [
+   "Tables",
+   10,
+   "4 migrated"
+  ],
+  [
+   "Columns",
+   77,
+   "34 in the migrated tables"
+  ],
+  [
+   "Foreign keys",
+   12,
+   "8 on the migrated tables"
+  ],
+  [
+   "Foreign keys with no index",
+   12,
+   "8 on the migrated tables"
+  ],
+  [
+   "Foreign keys whose type differs from the key they point to",
+   5,
+   "3 on the migrated tables"
+  ]
+ ],
+ "story": "In Postgres, an average booking is spread over about 10 rows in 4 tables, linked by keys. In MongoDB it is one document that can be read at once. The rows arrive as separate streams, in any order, and have to be put together on the way.",
+ "before": [
+  [
+   "booking",
+   "8 columns, 1 row"
+  ],
+  [
+   "booking_leg",
+   "6 columns, 3.17 rows on average, up to 6"
+  ],
+  [
+   "passenger",
+   "9 columns, 2.89 rows on average, up to 5"
+  ],
+  [
+   "flight",
+   "11 columns, one row for each leg"
+  ]
+ ],
+ "after": [
+  [
+   "bookings",
+   "One document with its legs, passengers and a summary of each flight"
+  ],
+  [
+   "flights",
+   "One document for each flight, for flight lookups"
+  ]
+ ],
+ "shape": [
+  [
+   "Joining bookings, legs and passengers in one query",
+   "454,524 result rows, to describe 50,000 bookings"
+  ],
+  [
+   "Flights shared by more than one booking leg",
+   "25,570 of the 127,244 flights in use"
+  ],
+  [
+   "Passengers with no customer account",
+   "94,384 of 144,384"
+  ]
+ ],
+ "source": "Counted in the source database (PostgreSQL 16.16) on 2026-12-29."
 }

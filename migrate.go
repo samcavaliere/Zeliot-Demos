@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kadm"
@@ -77,6 +78,7 @@ type migrator struct {
 	proc                  *processor // counters of the current run
 	run                   int64
 	stopped               bool
+	idle                  atomic.Bool // the current run is finished and MongoDB matched
 	lastErr               string
 	view                  viewCache
 	login                 sync.Mutex
@@ -125,6 +127,7 @@ func (g *migrator) supervise(ctx context.Context) {
 		g.mu.Lock()
 		g.cur = c
 		g.mu.Unlock()
+		g.idle.Store(c.State == stateDone && c.Verdict != nil && c.Verdict.Match)
 		if c.State == stateWiping {
 			stop()
 			stop, active = func() {}, -1
@@ -171,6 +174,7 @@ func (g *migrator) start(ctx context.Context, run int64, group string, p *plan) 
 		for ctx.Err() == nil {
 			err := consume(ctx, g.cfg, group, g.db, func(q *processor) {
 				q.keep, q.minLSN, q.rows, q.rejected = keep, minLSN, first.rows, first.rejected
+				q.idle = g.idle.Load
 			})
 			if err == nil || ctx.Err() != nil {
 				return

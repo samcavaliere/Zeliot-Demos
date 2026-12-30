@@ -19,7 +19,7 @@ button{cursor:pointer}button.go{background:#1f6fcb;border-color:#1f6fcb;color:#f
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:18px;margin:18px 0}.tiles b{display:block;font-size:26px;line-height:1.2}.tiles small{color:var(--muted);font-size:13px}
 .row{display:grid;grid-template-columns:130px 1fr 190px;gap:14px;align-items:center;padding:7px 0}.row .n{text-align:right;font-variant-numeric:tabular-nums}
 .track{height:10px;border-radius:4px;background:var(--line);overflow:hidden}.track i{display:block;height:100%;width:0;background:var(--accent);border-radius:0 4px 4px 0;transition:width .6s}
-#plot{position:relative}#plot svg{display:block;width:100%;height:120px}#tip{position:absolute;top:0;pointer-events:none;background:var(--fg);color:var(--card);font-size:12px;padding:3px 7px;border-radius:5px;white-space:nowrap}
+.track.big{height:16px}#overall{margin:20px 0 0}#overall p{margin:6px 0 0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;color:var(--muted)}#pct{font-size:20px;color:var(--fg)}#left{margin-left:auto}a{color:var(--accent)}#plot{position:relative}#plot svg{display:block;width:100%;height:120px}#tip{position:absolute;top:0;pointer-events:none;background:var(--fg);color:var(--card);font-size:12px;padding:3px 7px;border-radius:5px;white-space:nowrap}
 #flow{display:flex;align-items:stretch;list-style:none;margin:20px 0 0;padding:0}
 #flow .box{flex:0 1 150px;min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px 12px;transition:border-color .4s}#flow .box.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 #flow b{display:block}#flow .box small{display:block;color:var(--muted);font-size:12px;line-height:1.35}
@@ -36,20 +36,21 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);co
 @media(max-width:620px){.tiles{grid-template-columns:1fr 1fr}.row{grid-template-columns:1fr auto}.track{grid-column:1/-1;grid-row:2}}
 @media(prefers-reduced-motion:reduce){.pipe.on i{animation:none;transform:translateX(40%)}.pipe i:nth-child(n+2){display:none}.track i{transition:none}}
 </style></head><body><main>
-<header><h1>Postgres to MongoDB migration</h1><p class="sub">Four relational tables become two document collections, transformed in Zeliot Condense.</p></header>
+<header><h1>Postgres to MongoDB migration</h1><p class="sub">Four relational tables become two document collections, transformed in Zeliot Condense. <a href="#complexity">Why this migration is hard</a></p></header>
 <section id="migration" aria-label="Migration">
-<div class="bar"><label>Bookings to migrate<select id="size"><option value="500">500 (short demo)</option><option value="5000">5,000</option><option value="0">All (long)</option></select></label>
-<button class="go" id="open" disabled>Migrate</button></div>
+<div class="bar"><label>Migration size<select id="size"><option value="500">Quick demo: 500 bookings</option><option value="5000">Medium: 5,000 bookings</option><option value="0">Full migration: all 50,000 bookings</option></select></label>
+<button class="go" id="open" disabled>Migrate</button></div><p class="foot" id="expect"></p>
 <p id="state" role="status">Loading…</p><p id="note"></p><p id="err" role="alert"></p>
-<ol id="flow" aria-label="Data flow"><li class="box" id="f-pg"><b>Postgres</b><small>4 relational tables</small></li><li class="pipe" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-cdc"><b>Change capture</b><small>Debezium reads every change</small></li><li class="pipe" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-kafka"><b>Condense Kafka</b><small>Carries the change events</small></li><li class="pipe" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-tr"><b>Transform</b><small>Joins rows into documents</small></li><li class="pipe" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-mongo"><b>MongoDB</b><small>2 collections</small></li></ol><p id="flowtext"></p>
+<ol id="flow" aria-label="Data flow"><li class="box" id="f-pg"><b>Postgres</b><small>4 relational tables</small></li><li class="pipe" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-cdc"><b>Change capture</b><small>Debezium reads every change</small></li><li class="pipe" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-kafka"><b>Condense Kafka</b><small>Carries the change events</small></li><li class="pipe" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-tr"><b>Transform</b><small>Joins rows into documents</small></li><li class="pipe" aria-hidden="true"><i></i><i></i><i></i></li><li class="box" id="f-mongo"><b id="target">{{TARGET}}</b><small>2 collections</small></li></ol><p id="flowtext"></p>
+<div id="overall" hidden><div class="track big"><i id="allbar"></i></div><p><b id="pct"></b> <span id="ofall"></span><span id="left"></span></p></div>
 <div class="tiles"><div><b id="elapsed">–</b><small>Elapsed</small></div><div><b id="rate">–</b><small>Source rows migrated per second</small></div>
 <div><b id="docs">–</b><small id="docsl">Documents in MongoDB</small></div><div><b id="rej">–</b><small>Rejected events</small></div></div>
 <div id="tables"></div>
 <div id="plotbox" hidden><h3>Source rows migrated per second</h3><div id="plot"><span id="max"></span><svg viewBox="0 0 600 120" preserveAspectRatio="none" role="img" aria-label="Rows migrated per second since this page was opened"><path id="line" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/><line id="cross" y1="0" y2="120" stroke="var(--muted)" vector-effect="non-scaling-stroke" hidden/></svg><span id="tip" hidden></span></div></div>
 <p class="foot" id="foot"></p>
 </section>
-<!--STATUS-->
 <!--COMPLEXITY-->
+<!--STATUS-->
 </main>
 <dialog id="ask"><form method="dialog"><h2>Wipe and migrate again?</h2><p id="what"></p>
 <label>Dashboard password<input id="pw" type="password" autocomplete="current-password" required></label><p id="pwerr" role="alert" style="color:var(--bad)"></p>
@@ -57,7 +58,7 @@ dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);co
 <script>
 (()=>{const $=i=>document.getElementById(i),num=n=>Math.round(n).toLocaleString('en-US');
 const names={booking:'Bookings',booking_leg:'Booking legs',passenger:'Passengers',flight:'Flights'};
-let skew=0,d=null,hist=[],run=null,timer=0;
+const target=$('target').textContent;let skew=0,d=null,hist=[],run=null,timer=0;
 const rows={};for(const t in names){const r=document.createElement('div');r.className='row';const a=document.createElement('span');a.textContent=names[t];
 const b=document.createElement('div');b.className='track';const i=document.createElement('i');b.append(i);const n=document.createElement('span');n.className='n';r.append(a,b,n);$('tables').append(r);rows[t]={i,n}}
 const clock=ms=>{const s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600);return (h?h+':':'')+String(Math.floor(s/60)%60).padStart(h?2:1,'0')+':'+String(s%60).padStart(2,'0')};
@@ -68,31 +69,38 @@ $('line').setAttribute('d',hist.length>1?'M'+hist.map((h,i)=>(i*600/n).toFixed(1
 $('plot').onpointermove=e=>{if(hist.length<2)return;const w=$('plot').getBoundingClientRect(),x=Math.min(1,Math.max(0,(e.clientX-w.left)/w.width)),i=Math.round(x*(hist.length-1)),h=hist[i],p=i/(hist.length-1);
 $('cross').removeAttribute('hidden');$('cross').setAttribute('x1',p*600);$('cross').setAttribute('x2',p*600);const t=$('tip');t.hidden=false;t.textContent=num(h.r)+' rows/s at '+new Date(h.t).toLocaleTimeString();t.style.left=p>.6?'auto':p*100+'%';t.style.right=p>.6?(1-p)*100+'%':'auto'};
 $('plot').onpointerleave=()=>{$('cross').setAttribute('hidden','');$('tip').hidden=true};
+// Rows per size are the averages of this source; 600 rows/s is what the bridge carried in the first full load.
+const est={500:5e3,5000:48e3,0:1035951},mins=s=>s<90?'about a minute':s<5400?'about '+Math.round(s/60)+' minutes':'about '+(s/3600).toFixed(1)+' hours';
+const expect=()=>{const n=est[$('size').value];$('expect').textContent=($('size').value==='0'?'Every row: '+num(n):'Roughly '+num(n))+' source rows. Expect '+mins(n/600+20)+' at 600 rows per second.'};$('size').onchange=expect;expect();
 let srcTotal=null,liveUntil=0,rate=0;
 // Dots move only while rows really arrive: during a run they are read from Postgres now, afterwards they are live changes.
 function flow(){const live=Date.now()<liveUntil&&d.state==='done',on=live||rate>0&&(d.state==='running'||d.state==='');
 document.querySelectorAll('.pipe').forEach(e=>e.classList.toggle('on',on));
 const t=(rate>1000?.8:rate>200?1.2:rate>50?1.7:2.4)+'s';if($('flow').dataset.t!==t&&on){$('flow').dataset.t=t;document.querySelectorAll('.pipe').forEach(e=>e.style.setProperty('--t',t))}
 const lit={pg:on||d.state==='preparing',cdc:on,kafka:on,tr:on,mongo:on||d.state==='wiping'};for(const k in lit)$('f-'+k).classList.toggle('on',lit[k]);
-$('flowtext').textContent={preparing:'Counting the rows to read in Postgres.',wiping:'Clearing the MongoDB collections.',running:rate>0?'Reading live from Postgres, '+num(rate)+' rows per second reach MongoDB.':'Asking Debezium to read the tables from Postgres.',done:live?'A change in Postgres has just arrived.':'Waiting for new changes in Postgres.'}[d.state]||''}
-async function source(){try{const j=await(await fetch('api/status')).json(),n=(j.topics||[]).reduce((a,x)=>a+x.total,0);if(n){if(srcTotal!==null&&n>srcTotal)liveUntil=Date.now()+12000;srcTotal=n}}catch(e){}if(d)flow();setTimeout(source,5000)}
-function show(){const t=new Date(d.now).getTime(),sum=d.tables.reduce((a,x)=>a+x.done,0);
+$('flowtext').textContent={preparing:'Counting the rows to read in Postgres.',wiping:'Clearing the collections in '+target+'.',running:rate>0?'Reading live from Postgres, '+num(rate)+' rows per second reach '+target+'.':'Asking Debezium to read the tables from Postgres.',done:live?'A change in Postgres has just arrived.':'Waiting for new changes in Postgres.'}[d.state]||''}
+function changes(){if(d.state!=='done'){srcTotal=null;return}if(srcTotal!==null&&d.handled>srcTotal)liveUntil=Date.now()+12000;srcTotal=d.handled}
+function show(){changes();const t=new Date(d.now).getTime(),sum=d.tables.reduce((a,x)=>a+x.done,0);
 if(run!==d.run||d.state==='wiping'){run=d.run;hist=[];draw()}
 const last=hist[hist.length-1];let r=null;
 if(d.state==='running'||d.state===''){if(!last||t>last.t){hist.push({t,sum,r:0});if(last)hist[hist.length-1].r=Math.max(0,(sum-last.sum)*1000/(t-last.t));if(hist.length===2)hist[0].r=hist[1].r;if(hist.length>900)hist.shift();draw()}
 const from=hist[Math.max(0,hist.length-6)],now=hist[hist.length-1];if(now.t>from.t)r=Math.max(0,(now.sum-from.sum)*1000/(now.t-from.t))}
 else if(d.finishedAt)r=sum*1000/Math.max(1,new Date(d.finishedAt)-new Date(d.startedAt));
 $('rate').textContent=r===null?'–':num(r);rate=d.state==='done'?0:r||0;flow();
-const v=d.verdict,st={'':'Not started from this page yet',preparing:'Preparing',wiping:'Wiping MongoDB',running:'Migrating '+sizeText(d.size),done:v&&v.match?'Done. MongoDB matches the source.':'Done, but the counts differ from the source'}[d.state];
+const v=d.verdict,st={'':'Not started from this page yet',preparing:'Preparing',wiping:'Wiping '+target,running:'Migrating '+sizeText(d.size),done:v&&v.match?'Done. '+target+' matches the source.':'Done, but the counts differ from the source'}[d.state];
 $('state').textContent=st||d.state;
 $('note').textContent={'':'The original load may still be running. Migrate replaces it.',preparing:'Counting the rows in Postgres. Nothing has been wiped yet.',wiping:'All replicas stop writing, then both collections are cleared.',running:'',done:'Still following live changes from Postgres.'}[d.state]||'';
 $('err').textContent=d.error||'';$('docs').textContent=num(d.bookings+d.flights);$('docsl').textContent='Documents: '+num(d.bookings)+' bookings, '+num(d.flights)+' flights';$('rej').textContent=num(d.rejected);
 for(const x of d.tables){const o=rows[x.name],f=x.source?x.done/x.source:0;o.i.style.width=Math.min(100,f*100)+'%';o.n.textContent=x.source?num(x.done)+' of '+num(x.source):num(x.done)}
+const all=d.tables.reduce((a,x)=>a+x.source,0),busy=d.state==='running'&&all>0;$('overall').hidden=!(busy||d.state==='done'&&all>0);
+if(all){const f=Math.min(1,sum/all),old=hist[Math.max(0,hist.length-25)],nw=hist[hist.length-1],sp=busy&&nw&&nw.t-old.t>8000?(nw.sum-old.sum)*1000/(nw.t-old.t):0;
+$('allbar').style.width=f*100+'%';$('pct').textContent=(f<1?Math.floor(f*1000)/10:100)+'%';$('ofall').textContent=num(sum)+' of '+num(all)+' source rows';
+$('left').textContent=!busy?'':f>=1?'Comparing '+target+' with the source':sp>0?'Time left: '+mins((all-sum)/sp):''}
 $('open').disabled=d.busy||d.locked;$('open').title=d.locked?'Set DASHBOARD_PASSWORD in Condense to turn this on':'';
 $('foot').textContent=d.replicas+(d.replicas===1?' transformer replica':' transformer replicas')+' running.'+(d.locked?' Migrate is off until DASHBOARD_PASSWORD is set in Condense.':'');elapsed()}
 async function tick(){clearTimeout(timer);try{const r=await fetch('api/migration'),j=await r.json();if(!r.ok)throw Error(j.error);d=j;skew=new Date(j.now)-Date.now();show()}catch(e){$('err').textContent='No answer from the transformer: '+(e.message||'')}timer=setTimeout(tick,2500)}
-setInterval(elapsed,500);source();
-$('open').onclick=()=>{$('what').textContent='This deletes the bookings and flights collections in MongoDB, then migrates '+sizeText(+$('size').value)+' live from Postgres.';$('pwerr').textContent='';$('pw').value='';$('ask').showModal()};
+setInterval(elapsed,500);
+$('open').onclick=()=>{$('what').textContent='This deletes the bookings and flights collections in '+target+', then migrates '+sizeText(+$('size').value)+' live from Postgres. '+$('expect').textContent;$('pwerr').textContent='';$('pw').value='';$('ask').showModal()};
 $('no').onclick=()=>$('ask').close();
 $('ask').querySelector('form').onsubmit=async e=>{e.preventDefault();$('yes').disabled=true;$('pwerr').textContent='';
 try{const r=await fetch('api/migrate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value,size:+$('size').value})}),j=await r.json();if(!r.ok)throw Error(j.error);$('pw').value='';$('ask').close();tick()}

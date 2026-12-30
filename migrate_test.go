@@ -216,7 +216,10 @@ func TestMigrate(t *testing.T) {
 		}
 	}
 
-	// Live changes still arrive after the run; ones outside the sample do not.
+	// Another target's migration reads the tables again; this finished one ignores
+	// that. Live changes still arrive after the run; ones outside the sample do not.
+	time.Sleep(500 * time.Millisecond) // both replicas have seen that the run is done
+	cl.ProduceSync(context.Background(), keyed(ev("booking", "r", 9998, nil, booking(8, "55.00")), "booking_id", 8))
 	cl.ProduceSync(context.Background(), keyed(ev("booking", "u", 9999, nil, booking(7, "77.00")), "booking_id", 7),
 		keyed(ev("booking", "u", 9999, nil, booking(500, "77.00")), "booking_id", 500))
 	f := &fixture{t: t, p: newProcessor(db, nil)}
@@ -225,6 +228,12 @@ func TestMigrate(t *testing.T) {
 			t.Fatal("live update did not arrive")
 		}
 	}
+
+	time.Sleep(500 * time.Millisecond)
+	if p := fmt.Sprint(f.get(8)["price"]); p != "10.50" {
+		t.Fatal("a snapshot row for another target was written: ", p)
+	}
+	a.waitFor(t, "the live change to be counted", func(v migrationView) bool { return v.Handled == 401 })
 
 	// A full run started from the other replica, restarted while it is running.
 	if code, s := b.press(0, "pw"); code != 202 {

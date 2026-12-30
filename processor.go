@@ -39,6 +39,7 @@ type processor struct {
 	rows              map[string]*atomic.Int64          // events handled per table
 	minLSN            int64                             // older events belong to earlier runs
 	keep              func(table string, id int64) bool // nil keeps everything
+	idle              func() bool                       // true once a run is finished and correct
 }
 
 func newProcessor(db *mongo.Database, dlq func(context.Context, *kgo.Record, error) error) *processor {
@@ -103,7 +104,9 @@ func (p *processor) process(ctx context.Context, recs []*kgo.Record) error {
 			if err != nil {
 				return err
 			}
-			if e.LSN < p.minLSN {
+			// Snapshot rows after a finished run were asked for by another target
+			// that reads the same topics. Live changes still count.
+			if e.LSN < p.minLSN || e.Op == "r" && p.idle != nil && p.idle() {
 				stale = true
 				return nil
 			}
