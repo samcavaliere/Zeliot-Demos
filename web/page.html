@@ -73,9 +73,9 @@ $('line').setAttribute('d',hist.length>1?'M'+hist.map((h,i)=>(i*600/n).toFixed(1
 $('plot').onpointermove=e=>{if(hist.length<2)return;const w=$('plot').getBoundingClientRect(),x=Math.min(1,Math.max(0,(e.clientX-w.left)/w.width)),i=Math.round(x*(hist.length-1)),h=hist[i],p=i/(hist.length-1);
 $('cross').removeAttribute('hidden');$('cross').setAttribute('x1',p*600);$('cross').setAttribute('x2',p*600);const t=$('tip');t.hidden=false;t.textContent=num(h.r)+' rows/s at '+new Date(h.t).toLocaleTimeString();t.style.left=p>.6?'auto':p*100+'%';t.style.right=p>.6?(1-p)*100+'%':'auto'};
 $('plot').onpointerleave=()=>{$('cross').setAttribute('hidden','');$('tip').hidden=true};
-// Rows per size are the averages of this source; 600 rows/s is what the first setup carried in the first full load.
+// Rows per size are the averages of this source.
 const est={500:5e3,5000:48e3},mins=s=>s<90?'about a minute':s<5400?'about '+Math.round(s/60)+' minutes':'about '+(s/3600).toFixed(1)+' hours';
-const expect=()=>{const n=est[$('size').value];$('expect').textContent=($('size').value==='0'?'Every row: '+num(n):'Roughly '+num(n))+' source rows. Expect '+mins(n/600+20)+' at 600 rows per second.'};$('size').onchange=expect;expect();
+const expect=()=>{const n=est[$('size').value];$('expect').textContent=($('size').value==='0'?'Every row: '+num(n):'Roughly '+num(n))+' source rows. The time left appears here once rows arrive.'};$('size').onchange=expect;expect();
 let fullSize=null;fetch('api/complexity').then(r=>r.json()).then(c=>{fullSize=c.tables;if(d)offer()}).catch(()=>{});
 function offer(){if(!d.full||!fullSize||est[0])return;est[0]=fullSize.reduce((a,t)=>a+t.rows,0);$('size').add(new Option('Full migration: all '+num(fullSize.find(t=>t.name==='booking').rows)+' bookings','0'))}
 let srcTotal=null,liveUntil=0,rate=0;
