@@ -60,6 +60,20 @@ func main() {
 	defer stop()
 
 	hc := &http.Client{Timeout: 90 * time.Second}
+	src := &source{dashboard: trimURL(env("DASHBOARD_URL", "")), connect: trimURL(env("CONNECT_URL", "http://pgair-vt-connect:8083")) + "/connectors/pgair",
+		dsn:     env("POSTGRES_DSN", "postgres://postgres:postgres@postgres:5432/postgres_air"),
+		brokers: env("SRC_BROKERS", "localhost:9092"), hc: hc,
+		send: func(ctx context.Context, c []record) bool { return post(ctx, hc, url, token, c) }}
+	if src.dashboard != "" {
+		admin, err := kgo.NewClient(kgo.SeedBrokers(strings.Split(src.brokers, ",")...))
+		if err != nil {
+			slog.Error("kafka client", "err", err)
+			os.Exit(1)
+		}
+		defer admin.Close()
+		src.kafka = admin
+		go src.run(ctx)
+	}
 	var sent int64
 	last := time.Now()
 	slog.Info("forwarder started", "bridge", url)
@@ -74,16 +88,22 @@ func main() {
 			end := start
 			for ; end < len(recs) && (len(chunk) == 0 || size < maxBytes); end++ {
 				r := recs[end]
+				if r.Timestamp.UnixMilli() < src.cutoff.Load() {
+					continue // a newer migration reads these rows again
+				}
 				chunk = append(chunk, record{Topic: r.Topic, Key: r.Key, Value: r.Value})
 				size += len(r.Key) + len(r.Value)
 			}
-			if !post(ctx, hc, url, token, chunk) {
+			if len(chunk) > 0 && !post(ctx, hc, url, token, chunk) {
 				break
 			}
 			if err := cl.CommitRecords(ctx, recs[start:end]...); err != nil {
 				slog.Warn("commit failed; batch may be resent (safe, the transform is idempotent)", "err", err)
 			}
 			sent += int64(len(chunk))
+			for _, r := range chunk {
+				src.saw(r.Topic)
+			}
 			start = end
 		}
 		cl.AllowRebalance()
